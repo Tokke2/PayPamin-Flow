@@ -29,6 +29,7 @@ Detta dokument samlar **alla hårda regler och arkitekturkrav** anpassade specif
 - **Appen jämför filer vid uppdatering (`- hård regel`)**:
   - Uppdateraren (`update_checker.py`, `update_installer.py`, `update_state.py`) får aldrig lita blint på versionsnumret. För samma version jämförs releaseinnehållet och de faktiska programfilernas SHA-256-kontrollsummor (`evaluate_release`, `compare_package_files`).
   - En äldre release får aldrig skriva över nyare lokala filer (`CONTENT_STALE`).
+- **Automatisk omstart efter alla lyckade uppdateringar (`- hård regel`)**: Både appuppdateringar och uttryckligen godkända Python-tilläggsuppdateringar ska starta appen igen automatiskt, konsolfritt och minimerat. Stäng aldrig den fungerande processen förrän den nya processen bekräftat UI-start med PID/token. Vänta tills pågående redigeringsdialoger och jobb är klara så osparat arbete inte förloras. Vid omstartsproblem ska den gamla appen vara kvar och felet loggas; en pip-uppdatering kan inte lovas atomisk återställning. Ingen ny Python-runtime får installeras i smyg.
 - **Säker installation, atomisk återställning och radering av backup vid lyckad uppdatering**:
   - Före filbyte kontrolleras skrivbehörighet och paketets integritet (`build_info.py`, versionsstämpel, obligatoriska filer och ikoner).
   - Om installationen eller omstartshandskakningen (`wait_for_update_restart` / `mark_update_ready`) misslyckas återställs samtliga filer och installationsstatus atomiskt (`rollback_update`).
@@ -56,6 +57,7 @@ Detta dokument samlar **alla hårda regler och arkitekturkrav** anpassade specif
   2. `activity.log` — strukturerade spårbara användar- och systemhändelser.
   3. `errors.log` — aktiv, samlad fellogg över alla oåtgärdade fel från `app.log` och `activity.log`.
 - **Daglig arkivering & 7 dagars gallring**: Gårdagens roterade loggar flyttas automatiskt till `logs/arkiv/YYYY-MM-DD/` och arkiverade loggar raderas automatiskt efter **7 dagar** (`RETENTION_DAYS = 7` i `log_archive.py`).
+- **Ingen gissad felrättning**: Ett fel får inte rensas bara för att tiden gått, appen startats om eller en ny version installerats. Kräv användarens markering eller ett uttryckligt verifierat lyckat återförsök. Därefter ska samlingsloggen uppdateras automatiskt. Gallring av sjudagarsarkiv får aldrig radera aktiva oåtgärdade fel.
 - **Åtgärdade fel tas bort från aktiv fellogg**: När ett eller samtliga fel markeras som åtgärdade (`resolve_errors` / `resolve_selected_errors` i `error_log.py`) arkiveras de under `logs/arkiv/resolved/YYYY-MM-DD/` och tas bort från den aktiva `errors.log` utan att ändra historiken i `app.log`.
 
 ---
