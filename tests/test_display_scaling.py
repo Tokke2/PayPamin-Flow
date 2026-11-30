@@ -253,9 +253,9 @@ class QuitConfirmationTests(unittest.TestCase):
         values = {"p1_days": "7", "p2_days": "9", "p3_days": "11"}
         with patch.object(self.app, "setting", side_effect=values.get):
             text = self.app.ReminderApp._defaults_summary_text(fake)
-        self.assertIn("+7 dagar", text)
-        self.assertIn("+9 dagar", text)
-        self.assertIn("+11 dagar", text)
+        self.assertIn("+7 bankdagar", text)
+        self.assertIn("+9 bankdagar", text)
+        self.assertIn("+11 bankdagar", text)
         # The footer states the selected fee model, not a stale sentence.
         self.assertIn(self.app.money(self.app.REMINDER_FEE_CAP), text)
         self.assertIn(self.app.money(self.app.LATE_PAYMENT_COMPENSATION), text)
@@ -265,7 +265,7 @@ class QuitConfirmationTests(unittest.TestCase):
         self.assertNotIn("%", text)
         with patch.object(self.app, "setting", return_value=""):
             fallback = self.app.ReminderApp._defaults_summary_text(fake)
-        self.assertIn("+5 dagar", fallback)
+        self.assertIn("+5 bankdagar", fallback)
 
     def test_the_foot_bar_shows_both_hide_and_quit(self):
         source = (Path(__file__).resolve().parents[1] / "paypamin_flow.py").read_text(encoding="utf-8")

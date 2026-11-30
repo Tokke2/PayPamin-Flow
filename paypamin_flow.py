@@ -59,6 +59,7 @@ from error_log import (
 from log_archive import RETENTION_DAYS, DailySizeRotatingFileHandler, archive_old_logs
 from bankdays import (
     adjusted_deadline_date,
+    banking_deadline_date,
     is_swedish_banking_day,
     next_swedish_banking_day,
     non_banking_reason,
@@ -1861,8 +1862,10 @@ def effective_reminder_language(row):
 
 
 def reminder_deadline_info(start_day,deadline_days,terms=None,language=None):
-    """Return ``(banking_deadline, raw_deadline, skipped_reasons)`` for reminders."""
+    """Count new deadlines in bank days; retain saved calendar/roll modes."""
     days=int(deadline_days)
+    if terms is None or terms.get('deadline_day_count')=='banking':
+        return banking_deadline_date(start_day,days,language=language or get_language())
     raw=start_day+timedelta(days=days)
     if terms is not None and 'bankday_deadlines' not in terms:
         return raw,raw,()
@@ -1892,7 +1895,8 @@ def current_reminder_terms(fee,customer_type=CUSTOMER_PRIVATE,currency='SEK',agr
         'fee_agreement':normalize_agreement(agreement),
         'objection_days':str(setting('objection_days') or ''),
         'payment_deadline_days':str(setting('payment_deadline_days') or ''),
-        'bankday_deadlines':setting('bankday_deadlines')!='0',
+        'bankday_deadlines':True,
+        'deadline_day_count':'banking',
     }
 
 
@@ -2177,7 +2181,11 @@ def build_reminder_email_content(row,level,recipients):
         saved_deadline=terms.get('payment_deadline_days')
         deadline_days=int(saved_deadline) if saved_deadline not in (None,'') else 5
     except (TypeError,ValueError):deadline_days=5
-    deadline_date=reminder_deadline_date(reminder_day,deadline_days,terms if snapshot else None)
+    if not snapshot and row_value(row,level.lower()+'_date',''):
+        terms=dict(terms)
+        terms.pop('deadline_day_count',None)
+        terms['bankday_deadlines']=setting('bankday_deadlines')!='0'
+    deadline_date=reminder_deadline_date(reminder_day,deadline_days,terms if snapshot or row_value(row,level.lower()+'_date','') else None)
     currency=email_row['currency']
     invoice_no=email_row['invoice_no']
     company=reminder_email_company(email_row)
@@ -2260,13 +2268,13 @@ def is_fully_paid(row):
 
 
 def p2_due_date(row):
-    """Respect both the configured P2 interval and the printed banking-day P1 deadline."""
+    """Count the P2 interval in bank days, without shortening P1's saved deadline."""
     p1_date=dparse(row['p1_date'])
     if not p1_date:return None
     interval_days=int(setting('p2_days') or 5)
     deadline_days=int(setting('payment_deadline_days') or 5)
     snapshot=read_p1_snapshot(row['p1_snapshot'] if 'p1_snapshot' in row.keys() else '')
-    snapshot_terms=snapshot['terms'] if snapshot else None
+    snapshot_terms=snapshot['terms'] if snapshot else {'bankday_deadlines':setting('bankday_deadlines')!='0'}
     if snapshot:
         try:
             saved_deadline=snapshot_terms.get('payment_deadline_days')
@@ -2274,7 +2282,7 @@ def p2_due_date(row):
         except (TypeError,ValueError):
             report_fault()
     printed_deadline=reminder_deadline_date(p1_date,deadline_days,snapshot_terms)
-    interval_target=p1_date+timedelta(days=interval_days)
+    interval_target=banking_deadline_date(p1_date,interval_days)[0]
     return max(interval_target,printed_deadline)
 
 
@@ -2285,11 +2293,11 @@ def next_stage(row):
     today=date.today(); due=dparse(row['due_date'])
     if not due: return 'Kontrollera datum'
     if not row['p1_date']:
-        return 'P1 att skapa' if (today-due).days >= int(setting('p1_days') or 5) else 'Väntar P1'
+        return 'P1 att skapa' if today>=banking_deadline_date(due,int(setting('p1_days') or 5))[0] else 'Väntar P1'
     if not row['p2_date']:
         p2_due=p2_due_date(row)
         return 'P2 att skapa' if p2_due and today>=p2_due else 'Väntar P2'
-    if (today-dparse(row['p2_date'])).days >= int(setting('p3_days') or 5): return 'Kronofogden – granska'
+    if today>=banking_deadline_date(dparse(row['p2_date']),int(setting('p3_days') or 5))[0]: return 'Kronofogden – granska'
     return 'Väntar – efter P2'
 
 
@@ -3349,7 +3357,7 @@ class ReminderApp(tk.Tk):
             fees=_('avgift {fee} per påminnelse',fee=money(PER_REMINDER_FEE))
         else:
             fees=_('{fee} för privatpersoner, {compensation} för företag',fee=money(REMINDER_FEE_CAP),compensation=money(LATE_PAYMENT_COMPENSATION))
-        return _('Startvärden: P1 +{p1} dagar · P2 +{p2} dagar · Kronofogden-granskning +{p3} dagar · {fees}',
+        return _('Startvärden: P1 +{p1} bankdagar · P2 +{p2} bankdagar · Kronofogden-granskning +{p3} bankdagar · {fees}',
                  p1=setting('p1_days') or '5', p2=setting('p2_days') or '5', p3=setting('p3_days') or '5',
                  fees=fees)
 
@@ -7801,6 +7809,8 @@ class ReminderApp(tk.Tk):
         # Without a snapshot, this is still an existing reminder, not consent
         # to new contractual terms. Preserve its pre-policy interest-free text.
         reminder_terms.pop('interest_rate',None)
+        reminder_terms.pop('deadline_day_count',None)
+        reminder_terms['bankday_deadlines']=setting('bankday_deadlines')!='0'
         snapshot_language=''
         if snapshot:
             updated.update(snapshot['row'])
@@ -8169,16 +8179,17 @@ class ReminderApp(tk.Tk):
         ).grid(row=1,column=0,sticky='w',pady=(2,0))
         grid.add_cell(language_frame,label=language_label)
         fields=[
-            ('Dagar efter förfallodatum till P1','p1_days'),
-            ('Dagar efter P1 till P2','p2_days'),
-            ('Dagar efter P2 till Kronofogden-granskning','p3_days'),
+            ('Bankdagar efter förfallodatum till P1','p1_days'),
+            ('Bankdagar efter P1 till P2','p2_days'),
+            ('Bankdagar efter P2 till Kronofogden-granskning','p3_days'),
             ('Anmärkningstid enligt fakturavillkor (dagar)','objection_days'),
-            ('Betalningsfrist på påminnelsen (dagar)','payment_deadline_days'),
+            ('Betalningsfrist på påminnelsen (bankdagar)','payment_deadline_days'),
         ]
         heading('Påminnelser')
         entries={}
         for label,key in fields:
             entries[key]=cell(label,key)
+        hint('Helger, svenska helgdagar och bankfria aftnar räknas inte. Startdagen räknas inte som en väntedag. Tidigare påminnelser behåller sin betalningsfrist.')
         # Two fixed models are selectable; neither amount can be typed. The
         # statutory model stays one click away so 4 § and 4 a § are never lost.
         fee_model_var=tk.StringVar(value=_(FEE_MODEL_LABELS[current_fee_model()]))

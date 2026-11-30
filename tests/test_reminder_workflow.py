@@ -137,17 +137,17 @@ class ReminderWorkflowTests(unittest.TestCase):
             db.execute("UPDATE invoices SET p1_date=?,p1_snapshot=?", (p1_date, snapshot))
             row = db.execute("SELECT * FROM invoices").fetchone()
         self.assertEqual(self.app.next_stage(row), "Väntar P2")
-        self.assertEqual(self.app.p2_due_date(row), today + timedelta(days=5))
+        self.assertEqual(self.app.p2_due_date(row), date(2026, 12, 4))
 
         with self.app.connect() as db:
-            db.execute("UPDATE invoices SET p1_date=?", ((today - timedelta(days=10)).isoformat(),))
+            db.execute("UPDATE invoices SET p1_date=?", ((today - timedelta(days=14)).isoformat(),))
             row = db.execute("SELECT * FROM invoices").fetchone()
         self.assertEqual(self.app.p2_due_date(row), today)
         self.assertEqual(self.app.next_stage(row), "P2 att skapa")
 
     def test_missing_p1_pdf_is_recreated_before_due_p2_without_new_p1_event(self):
         row = self.save_invoice()
-        p1_date = (date.today() - timedelta(days=5)).isoformat()
+        p1_date = (date.today() - timedelta(days=14)).isoformat()
         with self.app.connect() as db:
             db.execute("UPDATE invoices SET p1_date=?,sent_count=1", (p1_date,))
             row = db.execute("SELECT * FROM invoices").fetchone()

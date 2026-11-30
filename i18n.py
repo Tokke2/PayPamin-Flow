@@ -14,6 +14,12 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Bankdagar efter förfallodatum till P1": "Banking days after due date to P1",
+    "Bankdagar efter P1 till P2": "Banking days after P1 to P2",
+    "Bankdagar efter P2 till Kronofogden-granskning": "Banking days after P2 to Kronofogden review",
+    "Betalningsfrist på påminnelsen (bankdagar)": "Payment deadline on reminder (banking days)",
+    "Startvärden: P1 +{p1} bankdagar · P2 +{p2} bankdagar · Kronofogden-granskning +{p3} bankdagar · {fees}": "Defaults: P1 +{p1} banking days · P2 +{p2} banking days · Kronofogden review +{p3} banking days · {fees}",
+    "Helger, svenska helgdagar och bankfria aftnar räknas inte. Startdagen räknas inte som en väntedag. Tidigare påminnelser behåller sin betalningsfrist.": "Weekends, Swedish public holidays and bank-free eves are excluded. The start day is not a waiting day. Existing reminders keep their payment deadline.",
     "Avgift P1": "P1 fee",
     "Avgift P2 (denna)": "P2 fee (this reminder)",
     "Avgift P1: {previous}\nAvgift P2 (denna): {current}\nPåminnelseavgifter totalt: {total}": "P1 fee: {previous}\nP2 fee (this reminder): {current}\nTotal reminder fees: {total}",

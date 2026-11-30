@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.16
+
+- Count P1/P2/post-P2 wait intervals and new reminder payment deadlines in Swedish banking days, excluding weekends, public holidays and bank-free eves throughout the period, not just at the final date. Settings and defaults explicitly label banking days.
+- Save the new deadline counting mode in reminder terms so PDFs, email and regeneration agree. Legacy snapshots retain their original calendar-day/roll-forward mode. P2 respects both its banking-day interval and P1's saved printed deadline. Original invoice due dates and agreed invoice payment terms are not rewritten.
+
 ## 0.7.15
 
 - New contractual per-reminder P2 adds another SEK 150 to P1's SEK 150 (SEK 300 accumulated fees). Unit fee validation stays separate from accumulated fees. Statutory P2 repeats the existing claim charge without another fee.

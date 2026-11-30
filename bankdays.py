@@ -3,6 +3,8 @@
 Adjusts invoice and reminder payment deadlines forward to the next Swedish
 banking day (skuldebrevslagen 5 § 2 st.) so deadlines never fall on a Saturday,
 Sunday, Midsummer Eve, Christmas Eve, New Year's Eve, or Swedish public holiday.
+New reminder wait periods count only banking days throughout the interval;
+legacy calendar-day adjustment remains available for saved documents.
 
 Copyright © 2026 Rickard Längkvist.
 """
@@ -129,4 +131,37 @@ def adjusted_deadline_date(
             reasons.append(reason)
             seen.add(reason)
         current += timedelta(days=1)
+    return current, raw, tuple(reasons)
+
+
+def banking_deadline_date(
+    start_day: date,
+    days: int,
+    *,
+    language: str = "sv",
+) -> tuple[date, date, tuple[str, ...]]:
+    """Count whole Swedish banking days after start, excluding the start day.
+
+    Zero days means no wait, rolled forward if start is bank-free. Return the
+    calendar-day target too, for the UI's explanation of skipped days. Keep
+    adjusted_deadline_date unchanged for historical calendar-day snapshots.
+    """
+    days = int(days)
+    if days < 0:
+        raise ValueError("Banking-day interval cannot be negative")
+    raw = start_day + timedelta(days=days)
+    current = start_day
+    remaining = days
+    reasons: list[str] = []
+    while remaining or not is_swedish_banking_day(current):
+        if remaining:
+            current += timedelta(days=1)
+        reason = non_banking_reason(current, language=language)
+        if reason:
+            if reason not in reasons:
+                reasons.append(reason)
+            if not remaining:
+                current += timedelta(days=1)
+        else:
+            remaining -= 1
     return current, raw, tuple(reasons)

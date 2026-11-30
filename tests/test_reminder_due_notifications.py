@@ -64,13 +64,13 @@ class DueReminderDialogTests(unittest.TestCase):
             return db.execute("SELECT * FROM invoices WHERE invoice_no=?", (invoice_no,)).fetchone()
 
     def save_due_p1(self, invoice_no="P1-100", **kwargs):
-        return self.save_invoice(invoice_no, due_date=date.today() - timedelta(days=5), **kwargs)
+        return self.save_invoice(invoice_no, due_date=date.today() - timedelta(days=14), **kwargs)
 
     def save_due_p2(self, invoice_no="P2-200", **kwargs):
         return self.save_invoice(
             invoice_no,
             due_date=date.today() - timedelta(days=30),
-            p1_date=(date.today() - timedelta(days=5)).isoformat(),
+            p1_date=(date.today() - timedelta(days=14)).isoformat(),
             **kwargs,
         )
 
@@ -115,9 +115,9 @@ class DueReminderDialogTests(unittest.TestCase):
 
     def test_rows_are_ordered_by_how_long_the_reminder_has_waited(self):
         """The invoice that has been forgotten longest is the one that costs most."""
-        self.save_invoice("P1-SHORT", due_date=date.today() - timedelta(days=5))
+        self.save_invoice("P1-SHORT", due_date=date.today() - timedelta(days=14))
         self.save_invoice("P1-LONG", due_date=date.today() - timedelta(days=40))
-        self.save_invoice("P1-MID", due_date=date.today() - timedelta(days=12))
+        self.save_invoice("P1-MID", due_date=date.today() - timedelta(days=21))
 
         order = [row["invoice_no"] for _days, row, _level in self.app.due_reminder_rows()]
 
@@ -126,7 +126,7 @@ class DueReminderDialogTests(unittest.TestCase):
     def test_summary_counts_each_level_and_the_outstanding_total(self):
         self.save_due_p1()
         self.save_due_p2()
-        self.save_invoice("PARTLY", due_date=date.today() - timedelta(days=9), paid=250)
+        self.save_invoice("PARTLY", due_date=date.today() - timedelta(days=15), paid=250)
 
         summary = self.app.due_reminder_summary(self.app.due_reminder_rows())
 
@@ -137,7 +137,7 @@ class DueReminderDialogTests(unittest.TestCase):
     def test_a_summary_with_mixed_currencies_never_adds_them_up(self):
         """Adding kronor and euro would produce a number that means nothing."""
         self.save_due_p1("P1-SEK")
-        self.save_invoice("P1-EUR", due_date=date.today() - timedelta(days=9))
+        self.save_invoice("P1-EUR", due_date=date.today() - timedelta(days=15))
         with self.app.connect() as db:
             db.execute("UPDATE invoices SET currency='EUR' WHERE invoice_no='P1-EUR'")
 

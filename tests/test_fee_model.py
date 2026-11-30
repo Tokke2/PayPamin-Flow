@@ -232,7 +232,7 @@ class FeeModelTests(unittest.TestCase):
 
     def test_legacy_p2_with_a_too_high_p1_fee_is_warned_but_not_blocked(self):
         row = self.save_invoice()
-        p1_date = (date.today() - timedelta(days=5)).isoformat()
+        p1_date = (date.today() - timedelta(days=14)).isoformat()
         # An invoice reminded before the fee rules existed: P1 already carried 150 kr.
         snapshot = self.app.capture_p1_snapshot(row, 150.0, p1_date)
         with self.app.connect() as db:

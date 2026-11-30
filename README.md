@@ -250,7 +250,7 @@ För att underlätta fortsatt konversation behåller P1 och P2 samma grundämne 
 - Först visas dialogen **Skapa P1**/**Skapa P2** med två fält. **Logotyp** är en lista över SVG-filerna i `svg/` där fakturans logotyp, leverantörsmallens logotyp eller kundens sparade logotyp är förvald, så det vanliga fallet är ett klick. **Meddelanderad (frivillig)** är en egen rad som trycks i en markerad ruta på PDF:en, till exempel *"Ring gärna om du vill dela upp betalningen."* – **lämnas fältet tomt tas raden bort helt**, utan rubrik, ram eller tomt utrymme kvar på sidan. Båda valen styr PDF:en och sparas med påminnelsen; **Avbryt** skapar ingenting. Skapas P1 och P2 i samma klick används samma val, och det kan ändras i efterhand via **Redigera P1/P2**. Knapparna **Uppdatera lista** och **Öppna SVG-mapp** finns i dialogen, och samma mapp nås via **Arkiv → Öppna logotypmapp**.
 - Saknas P1 och fakturan är redo för P1 skapas den efter samma granskning och bekräftelse som tidigare.
 - Saknas P1-PDF:en men P1 redan finns i historiken återskapas filen med ursprungligt datum utan en ny P1-händelse.
-- Därefter skapas P2 om både inställningen **Dagar efter P1 till P2** och den betalningsfrist som sparades på P1 tillåter det. Annars stannar flödet efter P1.
+- Därefter skapas P2 om både inställningen **Bankdagar efter P1 till P2** och den betalningsfrist som sparades på P1 tillåter det. Annars stannar flödet efter P1.
 
 **Redigera P1/P2:** markera fakturan och välj **Redigera P1** eller **Redigera P2** i knappraden eller högerklicksmenyn. Välj ny logotyp eller ändra meddelanderaden och skriv om just den nivåns PDF. Fältet är förvalt med den rad påminnelsen skickades med, så en gammal rad kan tas bort eller ersättas; varje nivå har sin egen rad i sin snapshot, så en ändring av P2 rör aldrig vad P1 sade. Ursprungligt påminnelsedatum, originalfaktura, avgift, övriga villkor, språk, `sent_count` och påminnelsehistorik behålls. Nya P1/P2-snapshots sparas i databasen och JSON-journalen. För en äldre P2 utan snapshot fryses värdena vid den första lyckade omskrivningen. En misslyckad skrivning behåller gamla PDF:en och tidigare logotypval. Redigeringen skapar ingen ny påminnelsehändelse och skickar inget e-postutkast.
 
@@ -624,3 +624,20 @@ avgiftsberäkningen, totalsummorna eller redan skapade PDF:er.
   ränta läggs till beloppet. Avtal och tillämpliga avgiftsregler måste beaktas.
 - Historiska snapshots behåller sina belopp. Omutskrift och logotypbyte skapar
   inte någon ny avgift. Misslyckad PDF-generering registrerar ingen ny påminnelse.
+
+### Bankdagar för påminnelser (0.7.16)
+
+- Väntetiderna från förfallodatum till P1, från P1 till P2 och från P2 till
+  Kronofogden-granskning räknas i **svenska bankdagar**. Detsamma gäller
+  betalningsfristen på nya påminnelser.
+- Startdagen räknas inte. Lördagar, söndagar, svenska helgdagar och bankfria
+  aftnar (midsommar-, jul- och nyårsafton) hoppas över under hela perioden,
+  inte bara när slutdatumet hamnar på en helg. Noll dagar betyder ingen väntan,
+  med framflyttning till nästa bankdag om startdatumet är bankfritt.
+- Exempel: **fredag 20 november 2026 + 3 bankdagar = onsdag 25 november**,
+  inte måndag 23 november.
+- P2 väntar både på bankdagsintervallet och den betalningsfrist som sparats på
+  P1. Äldre snapshots behåller sin tidigare kalenderdagsberäkning, med eller
+  utan slutdagsjustering. PDF, mejl och omutskrift följer sparat beräkningssätt.
+- Fakturans ursprungliga förfallodatum, avtalade fakturavillkor, anmärkningstid,
+  avgifter och ränta ändras inte av detta. Ingenting skickas automatiskt.

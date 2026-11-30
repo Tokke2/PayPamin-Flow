@@ -405,8 +405,8 @@ class CustomerContactTests(unittest.TestCase):
         body = query["body"][0].replace("\xa0", " ")
         self.assertIn("1 400,00", body)
         self.assertNotIn("10 149", body)
-        # 2026-10-01 + 10 days is Sunday 2026-10-11 -> adjusted to Monday 2026-10-12.
-        self.assertIn(self.app.format_long_date(date(2026, 10, 12)), body)
+        # Ten banking days after Thursday 2026-10-01 is Thursday 2026-10-15.
+        self.assertIn(self.app.format_long_date(date(2026, 10, 15)), body)
         self.assertTrue(query["subject"][0].startswith("SV: Faktura CONTACT-1001"))
         self.assertEqual(query["bcc"], ["rl@tadega.com"])
 
@@ -432,7 +432,7 @@ class CustomerContactTests(unittest.TestCase):
         self.assertIn("1 400,00", body)
         self.assertNotIn("1 550,00", body)
         self.assertNotIn("10 299", body)
-        self.assertIn(self.app.format_long_date(date(2026, 10, 20)), body)
+        self.assertIn(self.app.format_long_date(date(2026, 10, 23)), body)
         self.assertNotIn(self.app.format_long_date(date(2026, 11, 9)), body)
         self.assertTrue(query["subject"][0].startswith("SV: Faktura CONTACT-1001"))
         self.assertEqual(query["bcc"], ["rl@tadega.com"])

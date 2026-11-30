@@ -66,6 +66,9 @@ def replace_block(body: str, block: str) -> str:
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
 ### Nyheter i denna version
+- **Bankdagar genom hela väntetiden**: P1, P2, tiden efter P2 och betalningsfristen på nya påminnelser räknar inte lördagar, söndagar, svenska helgdagar eller bankfria aftnar. Fredag + 3 bankdagar blir onsdag, inte måndag.
+- **Samma betalningsfrist överallt**: Nytt beräkningssätt sparas i påminnelsens villkor och används i PDF, mejl och omutskrift. Äldre snapshots behåller sina tidigare betalningsfrister. P2 inväntar även den frist som sparats på P1.
+- **Tydliga inställningar**: Väntetider och betalningsfrist är märkta bankdagar. Fakturornas ursprungliga förfallodatum och avtalade fakturavillkor ändras inte.
 - **P2 lägger till 150 kr i avtalsmodellen**: P1 debiterar 150 kr och en ny P2 ytterligare 150 kr, totalt 300 kr. PDF, mejl, bekräftelse, journal och avgiftskolumn/export använder samma avgiftsdelar. Den lagstadgade modellen debiteras fortfarande en gång per fordran.
 - **Alltid 23 % på nya påminnelser**: Fast avtalsränta per år, oavsett äldre inställningsvärden. Ingen upplupen ränta läggs till beloppet.
 - **Historik bevaras**: Tidigare P2 utan avgiftsdelar behåller sitt gamla totalbelopp. Omutskrift eller ändrad logotyp skapar ingen ny avgift. Misslyckad PDF-generering registrerar inte en ny debitering.
