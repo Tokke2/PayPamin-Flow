@@ -324,6 +324,68 @@ class CustomerContactTests(unittest.TestCase):
         self.assertTrue(query["subject"][0].startswith("Re: Invoice CONTACT-1001"))
         self.assertIn("second reminder", query["body"][0])
 
+    def test_email_fee_policy_follows_selected_model_in_both_languages(self):
+        for language in ("sv", "en"):
+            self.app.set_language(language)
+            for model in ("per_reminder", "statutory"):
+                self.app.set_setting("fee_model", model)
+                for level in ("P1", "P2"):
+                    with self.subTest(language=language, model=model, level=level):
+                        row = self.record(email="first@example.com")
+                        body = self.app.build_reminder_email_content(row, level, ["first@example.com"])["body"]
+                        if model == "per_reminder":
+                            expected = ("Avgift per påminnelse enligt avtal ingår i beloppet ovan."
+                                        if language == "sv" else "The agreed fee per reminder is included in the amount above.")
+                            self.assertIn(expected, body)
+                            self.assertNotIn("en gång per faktura", body)
+                            self.assertNotIn("once per invoice", body)
+                            self.assertNotIn("tillkommer inte igen", body)
+                            self.assertNotIn("not added again", body)
+                        else:
+                            self.assertIn("en gång per faktura" if language == "sv" else "once per invoice", body)
+                            if level == "P2":
+                                self.assertIn("tillkommer inte igen" if language == "sv" else "not added again", body)
+                        self.assertNotIn("{fee_policy}", body)
+
+    def test_email_fee_policy_uses_saved_model_after_setting_changes(self):
+        for model, fee, other in (("per_reminder", 150.0, "statutory"), ("statutory", 60.0, "per_reminder")):
+            for level in ("P1", "P2"):
+                with self.subTest(model=model, level=level):
+                    self.app.set_setting("fee_model", model)
+                    row = self.record(email="first@example.com")
+                    snapshot = self.app.capture_reminder_snapshot(row, fee, "2026-12-01", level, language="sv")
+                    row[level.lower() + "_snapshot"] = snapshot
+                    self.app.set_setting("fee_model", other)
+                    content = self.app.build_reminder_email_content(row, level, ["first@example.com"])
+                    self.assertEqual("en gång per faktura" in content["body"], model == "statutory")
+                    self.assertEqual(row[level.lower() + "_snapshot"], snapshot)
+                    self.assertIn(self.app.money(1250.0 + fee, "SEK"), content["body"])
+                    self.assertEqual(content["bcc"], "rl@tadega.com")
+
+    def test_email_fee_policy_respects_saved_language_not_current_ui(self):
+        self.app.set_setting("fee_model", "per_reminder")
+        row = self.record(email="first@example.com")
+        row["p1_snapshot"] = self.app.capture_reminder_snapshot(row, 150.0, "2026-12-01", "P1", language="en")
+        self.app.set_setting("fee_model", "statutory")
+        self.app.set_language("sv")
+        body = self.app.build_reminder_email_content(row, "P1", ["first@example.com"])["body"]
+        self.assertIn("The agreed fee per reminder is included in the amount above.", body)
+        self.assertNotIn("once per invoice", body)
+        self.assertNotIn("Avgift per", body)
+
+    def test_legacy_snapshot_fee_policy_infers_model_from_saved_fee(self):
+        for fee, expected_per_reminder in ((150.0, True), (60.0, False)):
+            for level in ("P1", "P2"):
+                with self.subTest(fee=fee, level=level):
+                    row = self.record(email="first@example.com")
+                    snapshot = json.loads(self.app.capture_reminder_snapshot(row, fee, "2026-12-01", level))
+                    snapshot["terms"].pop("fee_model")
+                    row[level.lower() + "_snapshot"] = json.dumps(snapshot)
+                    self.app.set_setting("fee_model", "statutory" if expected_per_reminder else "per_reminder")
+                    body = self.app.build_reminder_email_content(row, level, ["first@example.com"])["body"]
+                    self.assertEqual("en gång per faktura" not in body, expected_per_reminder)
+                    self.assertIn(self.app.money(1250.0 + fee, "SEK"), body)
+
     def test_p1_email_uses_original_snapshot_terms_and_amounts(self):
         row = self.record(email="first@example.com")
         self.app.set_setting("fee", "150")

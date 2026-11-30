@@ -66,6 +66,7 @@ def replace_block(body: str, block: str) -> str:
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
 ### Nyheter i denna version
+- **Avgiftstext efter vald modell**: P1/P2-mejl säger inte längre ”en gång per faktura” när påminnelsens modell är avgift per påminnelse enligt avtal. Sparad modell och språk respekteras; belopp, beräkning och tidigare PDF:er ändras inte.
 - **Fungerande hantering av aktiva fel**: Rättat detaljvisning och markering av valda fel, skärmanpassade knappar och horisontell tabellrullning. Fel raderas inte på grund av ålder.
 - **Verifierad automatisk felåterhämtning för uppdateringshämtning**: Ett lyckat återförsök rensar bara tidigare märkta hämtningsfel för samma operation. Andra fel bevaras.
 - **Skarpare logotyp vid extrem DPI**: Nya 2048 px skärmoriginal från befintlig vektor används bara när 1024 px inte räcker. Redigerbara tryckvektorer finns kvar.

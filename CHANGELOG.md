@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.13
+
+- Reminder email wording now follows the reminder's fee model: the contractual per-reminder model no longer says the fee is charged once per invoice, on either P1 or P2. The statutory model retains its existing once-per-invoice wording. Saved reminder models (including legacy model inference), language, amounts and deadlines take precedence over later setting changes. No fee-calculation or historical-document changes.
+
 ## 0.7.12
 
 - Fixed the active-error dialog's model-field mismatch: real error text and fingerprints now populate the detail view and selected-error resolution. Removed the nonexistent severity field and misleading age-based deletion claim. Screen-bounded minimum sizing, reflowing action buttons and horizontal table scrolling keep controls reachable on narrower screens.

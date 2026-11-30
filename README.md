@@ -580,3 +580,13 @@ för den avgränsade, verifierade återhämtningen i 0.7.12.
   väljs ett nytt 2048 px original, genererat från samma redigerbara SVG som förut.
   På vanliga skärmar laddas fortfarande 1024 px. Det är en upplösningsförbättring,
   inte en ny grafisk identitet eller ett byte av alla ikoner.
+
+
+### Avgiftstext i påminnelsemejl (0.7.13)
+
+Vid modellen **150 kr per påminnelse (enligt avtal)** använder P1- och P2-mejl
+texten **”Avgift per påminnelse enligt avtal ingår i beloppet ovan.”** i stället
+för text om engångsavgift per faktura. Den lagstadgade modellen behåller sin
+engångstext. För skapade påminnelser styr den sparade avgiftsmodellen, även om
+inställningen ändrats senare. Detta ändrar bara mejlets formulering, inte
+avgiftsberäkningen, totalsummorna eller redan skapade PDF:er.

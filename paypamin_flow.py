@@ -2097,17 +2097,25 @@ def build_reminder_email_content(row,level,recipients):
         subject=_('Faktura {invoice_no} – betalningspåminnelse',invoice_no=invoice_no)
         if company:subject+=f' / {company}'
         if followup:subject=('Re: ' if get_language()=='en' else 'SV: ')+subject
+        # Use the reminder's saved model, not a later global setting. This is
+        # wording only: it must not add another fee or alter historical totals.
+        if fee_model_for_terms(terms)==FEE_MODEL_PER_REMINDER:
+            fee_policy=_('Avgift per påminnelse enligt avtal ingår i beloppet ovan.')
+        elif level=='P2':
+            fee_policy=_('Avgiften debiteras en gång per faktura och tillkommer inte igen.')
+        else:
+            fee_policy=_('Avgiften debiteras en gång per faktura.')
         if level=='P2':
             body=_(
-                'Hej!\n\nTrots tidigare påminnelse är faktura {invoice_no}, som förföll {due_date}, fortfarande obetald. Detta är andra påminnelsen.\n\nKvarstående fakturabelopp: {remaining}\n{fee_text}\nAtt betala: {total}\nSista betalningsdag: {deadline}\n\nAvgiften debiteras en gång per faktura och tillkommer inte igen. Betalningen av hela beloppet ska vara oss tillhanda senast {deadline}. Ange fakturanumret som referens. Om betalningen inte har kommit in efter sista betalningsdag kan ärendet lämnas vidare utan ytterligare påminnelse. Påminnelsen skickas som PDF. Om betalningen redan är gjord, kontakta oss med betalningsuppgifter så att vi kan stämma av.',
+                'Hej!\n\nTrots tidigare påminnelse är faktura {invoice_no}, som förföll {due_date}, fortfarande obetald. Detta är andra påminnelsen.\n\nKvarstående fakturabelopp: {remaining}\n{fee_text}\nAtt betala: {total}\nSista betalningsdag: {deadline}\n\n{fee_policy} Betalningen av hela beloppet ska vara oss tillhanda senast {deadline}. Ange fakturanumret som referens. Om betalningen inte har kommit in efter sista betalningsdag kan ärendet lämnas vidare utan ytterligare påminnelse. Påminnelsen skickas som PDF. Om betalningen redan är gjord, kontakta oss med betalningsuppgifter så att vi kan stämma av.',
                 invoice_no=invoice_no,due_date=email_row['due_date'],remaining=values['remaining'],
-                fee_text=values['fee_text'],total=values['total'],deadline=deadline,
+                fee_text=values['fee_text'],total=values['total'],deadline=deadline,fee_policy=fee_policy,
             )
         else:
             body=_(
-                'Hej!\n\nFaktura {invoice_no} förföll {due_date} och är fortfarande obetald. Detta är första påminnelsen.\n\nKvarstående fakturabelopp: {remaining}\n{fee_text}\nAtt betala: {total}\nSista betalningsdag: {deadline}\n\nAvgiften debiteras en gång per faktura. Betalningen av hela beloppet ska vara oss tillhanda senast {deadline}. Ange fakturanumret som referens. Påminnelsen skickas som PDF. Om betalningen redan är gjord, kontakta oss med betalningsuppgifter så att vi kan stämma av.',
+                'Hej!\n\nFaktura {invoice_no} förföll {due_date} och är fortfarande obetald. Detta är första påminnelsen.\n\nKvarstående fakturabelopp: {remaining}\n{fee_text}\nAtt betala: {total}\nSista betalningsdag: {deadline}\n\n{fee_policy} Betalningen av hela beloppet ska vara oss tillhanda senast {deadline}. Ange fakturanumret som referens. Påminnelsen skickas som PDF. Om betalningen redan är gjord, kontakta oss med betalningsuppgifter så att vi kan stämma av.',
                 invoice_no=invoice_no,due_date=email_row['due_date'],remaining=values['remaining'],
-                fee_text=values['fee_text'],total=values['total'],deadline=deadline,
+                fee_text=values['fee_text'],total=values['total'],deadline=deadline,fee_policy=fee_policy,
             )
     return {'recipients':addresses,'bcc':REMINDER_BCC,'subject':subject,'body':body}
 
