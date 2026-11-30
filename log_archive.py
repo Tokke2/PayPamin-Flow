@@ -83,7 +83,11 @@ class DailySizeRotatingFileHandler(RotatingFileHandler):
                     raise OSError("Log archive must not be a symbolic link")
                 archive_day.mkdir(parents=True, exist_ok=True)
                 stamp = datetime.now().strftime("%Y%m%d%H%M%S%f")
-                destination, _collision = _archive_destination(archive_day, f"{source.name}.{stamp}")
+                destination = archive_day / f"{source.name}.{stamp}"
+                index = 2
+                while destination.exists() or destination.is_symlink():
+                    destination = archive_day / f"{source.name}.{stamp}{index}"
+                    index += 1
                 self.rotate(self.baseFilename, str(destination))
         if not self.delay:
             self.stream = self._open()

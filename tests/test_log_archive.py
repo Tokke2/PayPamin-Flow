@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from datetime import date, datetime
 from pathlib import Path
+from unittest.mock import patch
 
 from log_archive import (
     DailySizeRotatingFileHandler,
@@ -217,6 +218,21 @@ class DailySizeRotationTests(unittest.TestCase):
         prune_expired_archives(self.path.parent, today=date(2026, 11, 25))
         self.assertFalse(archive.exists())
         self.assertEqual(refresh_error_log(self.path.parent).error_count, 1)
+
+    def test_timestamp_collisions_keep_all_numeric_rotations(self):
+        logger = self.make_logger(maxBytes=35)
+        # Windows clocks may return the same timestamp for adjacent rollovers.
+        with patch("log_archive.datetime") as clock:
+            clock.now.return_value = datetime(2026, 11, 2, 12)
+            for index in range(6):
+                logger.info("size rotation record %d with padding", index)
+        self.handler.flush()
+        rotations = list(self.path.parent.glob("arkiv/*/app.log.*"))
+        self.assertGreaterEqual(len(rotations), 5)
+        self.assertTrue(all(path.name.removeprefix("app.log.").isdigit() for path in rotations))
+        combined = self.path.read_text() + "".join(path.read_text() for path in rotations)
+        for index in range(6):
+            self.assertIn(f"size rotation record {index}", combined)
 
     def test_size_rotation_does_not_delete_previous_rotations(self):
         logger = self.make_logger(maxBytes=35)
