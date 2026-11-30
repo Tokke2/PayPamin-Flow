@@ -7,10 +7,24 @@ import os
 import re
 import shutil
 import tempfile
+import threading
+from functools import wraps
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from quiet_faults import report_fault
+
+# Resolution and rotation must not publish competing snapshots of active errors.
+ERROR_LOG_LOCK = threading.RLock()
+
+
+def _serialized(operation):
+    @wraps(operation)
+    def wrapped(*args, **kwargs):
+        with ERROR_LOG_LOCK:
+            return operation(*args, **kwargs)
+    return wrapped
+
 
 ERROR_LOG_NAME = "errors.log"
 RESOLVED_ERROR_STATE = "resolved-errors.json"
@@ -140,11 +154,12 @@ def _entries_from_consolidated(content: str) -> list[ErrorEntry]:
     ]
 
 
-def _previous_entries(output_path: Path) -> list[ErrorEntry]:
-    try:
-        content = output_path.read_text(encoding="utf-8", errors="replace")
-    except FileNotFoundError:
-        return []
+def _previous_entries(output_path: Path, content: str | None = None) -> list[ErrorEntry]:
+    if content is None:
+        try:
+            content = output_path.read_text(encoding="utf-8", errors="replace")
+        except FileNotFoundError:
+            return []
     if "# PayPamin Flow consolidated error log" in content:
         return _entries_from_consolidated(content)
     # Preserve error lines from pre-consolidation or manually copied error logs.
@@ -198,6 +213,7 @@ def _source_logs(log_dir: Path, output_path: Path) -> list[Path]:
     return sorted(sources, key=lambda path: path.name)
 
 
+@_serialized
 def refresh_error_log(log_dir: str | Path) -> ErrorLogReport:
     """Atomically refresh unresolved errors without discarding archived sources."""
     log_dir = Path(log_dir)
@@ -209,7 +225,11 @@ def refresh_error_log(log_dir: str | Path) -> ErrorLogReport:
     if len(resolved) != len(raw_resolved):
         state_payload = json.dumps({"format": 1, "resolved": resolved}, indent=2, sort_keys=True) + "\n"
         _atomic_write(_resolved_path(log_dir), state_payload, prefix=".resolved-errors-")
-    entries = _previous_entries(output_path)
+    try:
+        previous_content = output_path.read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        previous_content = ""
+    entries = _previous_entries(output_path, previous_content)
     sources = _source_logs(log_dir, output_path)
     for path in sources:
         try:
@@ -253,10 +273,17 @@ def refresh_error_log(log_dir: str | Path) -> ErrorLogReport:
             "-" * 72,
             entry.text,
         ])
-    _atomic_write(output_path, "\n".join(lines) + "\n", prefix=".errors-")
+    # Keep the original generation timestamp when nothing changed: idle
+    # maintenance must not rewrite the complete active error file every cycle.
+    content = "\n".join(lines) + "\n"
+    previous_lines = previous_content.splitlines()
+    current_lines = content.splitlines()
+    if previous_lines[:1] != current_lines[:1] or previous_lines[2:] != current_lines[2:]:
+        _atomic_write(output_path, content, prefix=".errors-")
     return ErrorLogReport(output_path, len(unique), len(sources))
 
 
+@_serialized
 def list_unresolved_errors(log_dir: str | Path) -> list[ActiveErrorItem]:
     """Refresh and return all currently unresolved error entries, newest first."""
     log_dir = Path(log_dir)
@@ -362,6 +389,7 @@ def _archive_entries(
     return ErrorResolutionReport(output_path, archive_path, len(entries_to_resolve))
 
 
+@_serialized
 def resolve_selected_errors(
     log_dir: str | Path,
     fingerprints,
@@ -384,6 +412,7 @@ def resolve_selected_errors(
     return _archive_entries(log_dir, selected, today=today, now=now)
 
 
+@_serialized
 def resolve_errors(
     log_dir: str | Path,
     *,

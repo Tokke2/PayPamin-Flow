@@ -2,7 +2,37 @@
 
 > Förslagen är kandidater utifrån praktiska användarbehov, inte verifierade påståenden om konkurrenter eller uppmätt efterfrågan. Listorna har skrivits direkt i chatten. Presenterade förslag sparas här som spärrlista för kommande 10-/25-förslagslistor.
 
-## Senast presenterat i chatten (25 st — v0.7.9-arbetet)
+## Senast presenterat i chatten (25 st — v0.7.11-arbetet)
+
+1. **Styrd gallring av personuppgifter** — förhandsgranska vilka kunduppgifter som kan avidentifieras utan att röra material som behöver bevaras.
+2. **Bevarandespärr per ärende** — undanta uttryckligen markerat underlag från planerad gallring och dokumentera orsaken.
+3. **Separata betalningsroller** — skilj köpare, fakturamottagare och faktisk betalare åt, exempelvis när ett moderbolag betalar.
+4. **Överlåten fordran** — registrera factoring/överlåtelse och blockera brev med fel fordringsägare eller betalningsmottagare.
+5. **Leveransunderlag till fakturan** — koppla leveranskvittens eller godkänd tidrapport till just den fordran som behandlas.
+6. **Momsavstämning mot fakturaunderlaget** — visa avvikelser mellan netto, moms och brutto utan att ändra originalfakturan.
+7. **Återför felregistrerad betalning** — skapa en motpost med orsak i stället för att skriva bort betalningshistoriken.
+8. **Kö för överbetalningar** — visa tillgodobelopp som behöver återbetalas eller avräknas efter uttryckligt beslut.
+9. **Ångra kundsammanslagning** — förhandsgranska och kunna återföra en sammanslagning utan att ändra skickade brev.
+10. **Dela felaktigt hopkopplade kunder** — flytta ut valda fakturor till rätt kund med spårbar korrigeringshistorik.
+11. **Storleksbudget för mejlutkast** — varna när bilagorna överskrider vald gräns och föreslå uppdelning, inte tyst borttagning.
+12. **Register över äldre kundnummer** — sök på tidigare kundnummer efter systembyte utan att skriva om historiska dokument.
+13. **Kontroll mot beställningsram** — varna om fakturans belopp överstiger dokumenterat order- eller avropsbelopp.
+14. **Molnfilskontroll före skanning** — skilj otillgängliga platshållarfiler från trasiga PDF:er och begär lokal hämtning.
+15. **Samlad omlänkning efter diskbyte** — föreslå nya sökvägar till saknade original och verifiera filinnehåll före godkännande.
+16. **OCR-språk per dokumentsida** — välj språk för blandade dokument utan att ändra hela installationens standard.
+17. **PDF/A-arkivkopia** — skapa en separat validerad långtidskopia utan att ersätta original eller befintligt utskick.
+18. **Kontroll av digitala PDF-signaturer** — redovisa signaturens kontrollstatus och om dokumentet ändrats efter signering.
+19. **Periodiserad tjänsteöversikt** — visa vilken leverans- eller tjänsteperiod respektive faktura gäller, skilt från fakturadatum.
+20. **Varning för blandade talformat** — flagga importer där decimal- och tusentalsavskiljare ger flera rimliga beloppstolkningar.
+21. **Kontroll av skannad sidordning** — föreslå rätt ordning och flagga möjliga bortfall i dubbelsidiga skanningar.
+22. **Pappersärendets streckkod** — skriv en lokal ärendekod på en försättssida så inkommande skanning kan kopplas tillbaka.
+23. **Separat bevakning av innehållna belopp** — skilj avtalad retention/säkerhet från förfallen del så fel belopp inte påminns.
+24. **Namnbyteshistorik för juridisk person** — behåll kopplingen mellan tidigare och aktuellt företagsnamn utan att ändra gamla brev.
+25. **Provmigrering på databaskopia** — testa en schemauppgradering på en isolerad kopia och redovisa avvikelser före skarp körning.
+
+---
+
+## Tidigare presenterad lista (25 st — v0.7.9-arbetet)
 
 1. **Avtalsbevis för avgift och ränta** — koppla offert/avtal, datum och kontrollsumma till fakturan.
 2. **Varning för ändrat betalningskonto** — jämför påminnelsens betalningsuppgifter med originalfakturan.

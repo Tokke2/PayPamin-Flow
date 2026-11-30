@@ -543,3 +543,20 @@ PDF-granskningen renderar om från original-PDF:en när visningsytan ändras. Sn
 - **Upphovsrätten tillhör Rickard Längkvist, Tadega AB.** Copyright-, licens- och NOTICE-notisen ska följa med varje kopia.
 - **Ingen garanti.** Programmet tillhandahålls i befintligt skick. Kontrollera alltid fakturor, avgifter och påminnelser innan de skickas.
 - **Tredjepartsbibliotek** som reportlab, PyMuPDF, Pillow och opencv installeras för sig och har egna licenser, som gäller för dem.
+
+
+### Underhåll i 0.7.11
+
+Godkänd uppdatering av Python-tillägg startar nu om appen automatiskt via samma
+PID-/tokenbekräftelse som appuppdateraren. Öppna redigeringsdialoger och pågående
+jobb får först avslutas. Den gamla processen stängs först när den nya har
+bekräftat startad UI-loop. Om omstarten misslyckas är den gamla appen kvar och
+felet visas/loggas. Detta är inte en garanti om återställning av pip-paket.
+
+Storleks- och dygnsrotation går direkt till datumarkivet, efter att oåtgärdade fel
+har säkrats i `errors.log`. Därmed ligger bara `app.log`, `activity.log` och
+`errors.log` som aktiva loggar, inte en växande uppsättning numrerade rotationer.
+Oförändrad fellogg skrivs inte om vid varje underhållskontroll. Sjudagarsgallring
+och manuell markering av åtgärdade fel finns kvar. En lyckad omstart eller en
+uppdatering räcker **inte** som bevis för att andra fel är åtgärdade; generell
+automatisk friskförklaring av godtyckliga loggfel är inte implementerad.

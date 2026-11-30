@@ -133,6 +133,7 @@ from update_installer import (
     evaluate_release,
     install_update,
     mark_update_ready,
+    prepare_runtime_restart,
     restart_updated_app,
     rollback_update,
     stage_update,
@@ -4357,7 +4358,7 @@ class ReminderApp(tk.Tk):
             return False
         confirmed=messagebox.askyesno(
             _('Uppdatera Python-tillägg'),
-            _('Vill du uppdatera appens Python-tillägg i befintlig Python-miljö? Ingen ny Python-runtime eller virtuell miljö installeras. Fakturor och inställningar ändras inte.'),
+            _('Vill du uppdatera appens Python-tillägg i befintlig Python-miljö? Ingen ny Python-runtime eller virtuell miljö installeras. Fakturor och inställningar ändras inte. Appen startas om automatiskt efter en lyckad uppdatering, när öppna dialoger är stängda.'),
             parent=self,
         )
         if not confirmed:return False
@@ -4381,16 +4382,72 @@ class ReminderApp(tk.Tk):
                 importlib.invalidate_caches()
                 self.start_tray()
                 logger.info('User-confirmed Python add-on update completed in the existing environment')
-                messagebox.showinfo(
-                    _('Tillägg uppdaterade'),
-                    _('Python-tilläggen har uppdaterats. Starta om appen för att använda de nya versionerna.'),
-                    parent=self,
-                )
+                self._restart_after_addon_update()
             else:
                 logger.error('User-confirmed Python add-on update failed: %s',details[-1200:])
                 messagebox.showerror(_('Kunde inte uppdatera Python-tillägg'),_('Python-tilläggen kunde inte uppdateras. Appen fortsätter med befintliga tillägg. Kontrollera internetanslutning och pip.\n\n')+details[-1200:],parent=self)
         self.after(350,poll)
         return True
+
+    def _restart_after_addon_update(self):
+        """Handoff only after open editors/jobs finish, keeping this UI on failure."""
+        if not ui_is_alive(self) or getattr(self,'_addon_restart_started',False):return
+        busy=any(getattr(self,flag,False) for flag in (
+            '_import_scan_running','_update_install_running','_update_check_running',
+            '_python_addon_install_running',
+        ))
+        if busy or any(child.winfo_class()=='Toplevel' for child in self.winfo_children()):
+            self.after(1000,self._restart_after_addon_update)
+            return
+        self._addon_restart_started=True
+        installed=None;progress=None
+        try:
+            installed=prepare_runtime_restart(APP_FOLDER,LOG_PATH)
+            progress=self._new_toplevel(_('Startar om…'))
+            progress.protocol('WM_DELETE_WINDOW',lambda:None)
+            frame=self._dialog_form(progress,padding=20)
+            ttk.Label(frame,text=_('Tilläggen är uppdaterade. Appen startas om automatiskt.'),wraplength=420).pack()
+            progress.update_idletasks();progress.grab_set()
+        except Exception as exc:
+            logger.exception('Could not prepare automatic add-on restart')
+            if progress is not None:progress.destroy()
+            if installed is not None:
+                try:cleanup_update(installed)
+                except Exception:logger.exception('Failed add-on restart preparation cleanup failed')
+            self._addon_restart_started=False
+            messagebox.showerror(_('Omstarten misslyckades'),str(exc),parent=self)
+            return
+        self._update_install_running=True
+        self._set_update_install_busy(True,'restart')
+        result_queue=queue.Queue()
+        def restart():
+            try:
+                process=restart_updated_app(installed)
+                wait_for_update_restart(installed,process)
+                result_queue.put((True,''))
+            except Exception as exc:
+                result_queue.put((False,str(exc)))
+        def poll_restart():
+            if not ui_is_alive(self):return
+            try:ok,details=result_queue.get_nowait()
+            except queue.Empty:
+                self.after(200,poll_restart);return
+            try:cleanup_update(installed)
+            except Exception:logger.exception('Add-on restart staging cleanup failed')
+            if ok:
+                logger.info('Automatic add-on restart confirmed UI readiness; closing old app')
+                self._quitting=True
+                if self.tray is not None:self.tray.stop()
+                self.destroy()
+            else:
+                logger.error('Automatic add-on restart failed; keeping the current app open: %s',details)
+                progress.grab_release();progress.destroy()
+                self._addon_restart_started=False
+                self._update_install_running=False
+                self._set_update_install_busy(False)
+                messagebox.showerror(_('Omstarten misslyckades'),details,parent=self)
+        threading.Thread(target=restart,daemon=True).start()
+        self.after(200,poll_restart)
 
     def _display_scale(self):
         """Return how many physical pixels one 96-DPI design pixel occupies."""
@@ -6152,7 +6209,7 @@ class ReminderApp(tk.Tk):
         """Poll for stable PDFs, then reuse the reviewed manual import flow."""
         if not ui_is_alive(self):return
         try:
-            if self._python_addons_ready and not self._import_scan_running and setting('auto_import')=='1':
+            if self._python_addons_ready and not self._import_scan_running and not getattr(self,'_update_install_running',False) and setting('auto_import')=='1':
                 files=self._import_monitor.poll()
                 if files:
                     logger.info('Automatic import detected %d stable PDF file(s)',len(files))

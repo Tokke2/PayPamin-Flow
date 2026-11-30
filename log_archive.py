@@ -27,7 +27,7 @@ from datetime import date, datetime, timedelta
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from error_log import ERROR_LOG_NAME, RESOLVED_ARCHIVE_FOLDER
+from error_log import ERROR_LOG_NAME, RESOLVED_ARCHIVE_FOLDER, refresh_error_log, ERROR_LOG_LOCK
 
 LOG_ARCHIVE_FOLDER = "arkiv"
 RETENTION_DAYS = 7
@@ -67,19 +67,24 @@ class DailySizeRotatingFileHandler(RotatingFileHandler):
             self._open_date = current
 
     def doRollover(self) -> None:
-        """Use unique numeric rotations instead of deleting the oldest backup."""
+        """Capture unresolved errors, then rotate directly into the dated archive."""
         if self.stream:
             self.stream.close()
             self.stream = None
         source = Path(self.baseFilename)
         if source.exists():
-            stamp = datetime.now().strftime("%Y%m%d%H%M%S%f")
-            destination = Path(f"{self.baseFilename}.{stamp}")
-            index = 2
-            while destination.exists() or destination.is_symlink():
-                destination = Path(f"{self.baseFilename}.{stamp}{index}")
-                index += 1
-            self.rotate(self.baseFilename, str(destination))
+            # Consolidate before moving: archive retention must never discard
+            # an incident that was not yet copied into the active errors view.
+            with ERROR_LOG_LOCK:
+                refresh_error_log(source.parent)
+                archive_root = source.parent / LOG_ARCHIVE_FOLDER
+                archive_day = archive_root / self._open_date.isoformat()
+                if archive_root.is_symlink() or archive_day.is_symlink():
+                    raise OSError("Log archive must not be a symbolic link")
+                archive_day.mkdir(parents=True, exist_ok=True)
+                stamp = datetime.now().strftime("%Y%m%d%H%M%S%f")
+                destination, _collision = _archive_destination(archive_day, f"{source.name}.{stamp}")
+                self.rotate(self.baseFilename, str(destination))
         if not self.delay:
             self.stream = self._open()
 
@@ -143,7 +148,7 @@ def archive_old_logs(
             if not _is_log_file(source):
                 continue
             modified = datetime.fromtimestamp(source.stat().st_mtime).date()
-            if modified >= current:
+            if modified >= current and not _ROTATED_LOG.fullmatch(source.name):
                 continue
             if archive_root.is_symlink():
                 errors += 1

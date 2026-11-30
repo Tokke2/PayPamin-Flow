@@ -127,6 +127,7 @@ class AddonUpdateOfferTests(unittest.TestCase):
             _python_addons_ready=False,
             after=Mock(),
             start_tray=Mock(),
+            _restart_after_addon_update=Mock(),
         )
 
     def test_update_is_declined_without_starting_pip(self):
@@ -152,6 +153,7 @@ class AddonUpdateOfferTests(unittest.TestCase):
         self.assertTrue(fake._python_addons_ready)
         self.assertFalse(fake._python_addon_install_running)
         fake.start_tray.assert_called_once_with()
+        fake._restart_after_addon_update.assert_called_once_with()
 
     def test_running_recovery_is_not_interrupted_by_manual_update(self):
         fake = self.fake_app()

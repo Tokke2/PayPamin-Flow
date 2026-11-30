@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.11
+
+- User-approved Python add-on upgrades now restart automatically, console-free, using the existing PID/token readiness handshake. Restart waits for open dialogs and active work; the old app remains open on failure. Add-on upgrades do not promise pip rollback.
+- Log rotations go directly into dated archives, preserving unresolved errors before moving the source. Same-day legacy numeric rotations are archived too. Unchanged consolidated errors no longer trigger full-file rewrites on every maintenance cycle. Existing seven-day archive retention and explicit error resolution remain in effect.
+
 ## 0.7.10
 
 - Edit customer now includes a remembered Business customer checkbox: checked means business, unchecked means private individual. The stored customer default is preselected, with fallback to the selected invoice. Saving updates the selected invoice and the customer default for future invoices/imports; other invoices and existing reminder snapshots are untouched. Existing authority classifications survive an unchanged checked box.

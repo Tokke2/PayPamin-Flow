@@ -117,8 +117,18 @@ class ReminderWorkflowTests(unittest.TestCase):
         self.assertEqual(owner.open_reminder_email.call_args.args[1:], ("P1", p1))
 
     def test_p2_waits_for_the_payment_deadline_printed_on_p1(self):
+        # Fixed weekday avoids weekend/bank-day adjustments changing the
+        # meaning of this snapshot regression with the machine's current date.
+        today = date(2026, 11, 25)
+        class FixedDate(date):
+            @classmethod
+            def today(cls):
+                return today
+        clock = patch.object(self.app, "date", FixedDate)
+        clock.start()
+        self.addCleanup(clock.stop)
         row = self.save_invoice()
-        p1_date = (date.today() - timedelta(days=5)).isoformat()
+        p1_date = (today - timedelta(days=5)).isoformat()
         self.app.set_setting("payment_deadline_days", "10")
         snapshot = self.app.capture_p1_snapshot(row, 150.0, p1_date)
         self.app.set_setting("payment_deadline_days", "0")
@@ -127,12 +137,12 @@ class ReminderWorkflowTests(unittest.TestCase):
             db.execute("UPDATE invoices SET p1_date=?,p1_snapshot=?", (p1_date, snapshot))
             row = db.execute("SELECT * FROM invoices").fetchone()
         self.assertEqual(self.app.next_stage(row), "Väntar P2")
-        self.assertEqual(self.app.p2_due_date(row), date.today() + timedelta(days=5))
+        self.assertEqual(self.app.p2_due_date(row), today + timedelta(days=5))
 
         with self.app.connect() as db:
-            db.execute("UPDATE invoices SET p1_date=?", ((date.today() - timedelta(days=10)).isoformat(),))
+            db.execute("UPDATE invoices SET p1_date=?", ((today - timedelta(days=10)).isoformat(),))
             row = db.execute("SELECT * FROM invoices").fetchone()
-        self.assertEqual(self.app.p2_due_date(row), date.today())
+        self.assertEqual(self.app.p2_due_date(row), today)
         self.assertEqual(self.app.next_stage(row), "P2 att skapa")
 
     def test_missing_p1_pdf_is_recreated_before_due_p2_without_new_p1_event(self):

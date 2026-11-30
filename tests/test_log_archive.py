@@ -49,6 +49,17 @@ class LogArchiveTests(unittest.TestCase):
         self.assertFalse(old_rotation.exists())
         self.assertFalse(old_update.exists())
 
+    def test_same_day_legacy_rotation_leaves_active_directory(self):
+        current = self.log_dir / "app.log"
+        rotation = self.log_dir / "app.log.1"
+        self.write_at(current, "active\n", datetime(2026, 11, 25, 12))
+        self.write_at(rotation, "rotation\n", datetime(2026, 11, 25, 11))
+        report = archive_old_logs(self.log_dir, today=date(2026, 11, 25))
+        self.assertEqual(report.archived, 1)
+        self.assertTrue(current.exists())
+        self.assertFalse(rotation.exists())
+        self.assertEqual((self.log_dir / "arkiv" / "2026-11-25" / "app.log.1").read_text(), "rotation\n")
+
     def test_archive_collision_uses_new_name_without_overwriting(self):
         source = self.log_dir / "app.log.1"
         self.write_at(source, "new archive copy\n", datetime(2026, 11, 2, 22, 0))
@@ -168,7 +179,7 @@ class DailySizeRotationTests(unittest.TestCase):
         logger.info("current day")
         self.handler.flush()
 
-        rotations = list(self.path.parent.glob("app.log.*"))
+        rotations = list(self.path.parent.glob("arkiv/*/app.log.*"))
         self.assertEqual(len(rotations), 1)
         self.assertTrue(rotations[0].name.removeprefix("app.log.").isdigit())
         self.assertEqual(rotations[0].read_text(), "previous day\n")
@@ -184,10 +195,28 @@ class DailySizeRotationTests(unittest.TestCase):
         logger.info("new startup log")
         self.handler.flush()
 
-        rotations = list(self.path.parent.glob("app.log.*"))
+        rotations = list(self.path.parent.glob("arkiv/*/app.log.*"))
         self.assertEqual(len(rotations), 1)
         self.assertEqual(rotations[0].read_text(), "old startup log\n")
         self.assertEqual(self.path.read_text(), "new startup log\n")
+
+    def test_rotation_keeps_three_active_logs_and_unresolved_errors(self):
+        from error_log import refresh_error_log
+        logger = self.make_logger()
+        self.handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+        logger.error("must survive source rotation and archive deletion")
+        (self.path.parent / "activity.log").touch()
+        self.current[0] = date(2026, 11, 3)
+        logger.info("today")
+        self.handler.flush()
+        active = {path.name for path in self.path.parent.iterdir() if path.is_file() and not path.name.startswith('.')}
+        self.assertEqual(active, {"app.log", "activity.log", "errors.log"})
+        self.assertEqual(refresh_error_log(self.path.parent).error_count, 1)
+        archive = self.path.parent / "arkiv" / "2026-11-02"
+        self.assertTrue(archive.is_dir())
+        prune_expired_archives(self.path.parent, today=date(2026, 11, 25))
+        self.assertFalse(archive.exists())
+        self.assertEqual(refresh_error_log(self.path.parent).error_count, 1)
 
     def test_size_rotation_does_not_delete_previous_rotations(self):
         logger = self.make_logger(maxBytes=35)
@@ -195,7 +224,7 @@ class DailySizeRotationTests(unittest.TestCase):
             logger.info("size rotation record %d with padding", index)
         self.handler.flush()
 
-        rotations = list(self.path.parent.glob("app.log.*"))
+        rotations = list(self.path.parent.glob("arkiv/*/app.log.*"))
         self.assertGreaterEqual(len(rotations), 4)
         combined = self.path.read_text() + "".join(path.read_text() for path in rotations)
         for index in range(6):

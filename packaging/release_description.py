@@ -66,6 +66,8 @@ def replace_block(body: str, block: str) -> str:
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
 ### Nyheter i denna version
+- **Automatisk omstart även efter godkända tilläggsuppdateringar**: Väntar på öppna dialoger och bekräftad start av den nya processen. Ingen konsol visas.
+- **Tre aktiva loggar även vid storleksrotation**: Rotationer går direkt till datumarkiv efter att aktiva fel säkrats. Oförändrad samlad fellogg skrivs inte om i onödan.
 - **Kryssruta i Redigera kund**: Ikryssad Företagskund betyder företag, avmarkerad betyder privatperson. Valet sparas på kunden och förväljs för kommande fakturor och PDF-importer.
 - **Daglig automatisk uppdatering kl. 00:00**: Lokal tid, en uppsamlingskontroll efter missad körning och inget nytt nätverksanrop vid varje omstart samma dag.
 - **Skärmanpassad PDF-granskning med begränsat minne**: Omskalas direkt från PDF vid fönsterändring, upprepad identisk rendering hoppas över och bildstorleken begränsas till 12 megapixel. Ingen PNG-komprimering/base64-kopia behövs vid visning.

@@ -933,6 +933,22 @@ def wait_for_update_restart(installed: InstalledUpdate, process, timeout=UPDATE_
         raise
 
 
+def prepare_runtime_restart(target_path: Path, log_path: Path) -> InstalledUpdate:
+    """Reuse the PID/token handoff after add-on updates without replacing files.
+
+    No install/rollback or package-state changes are made. The normal completed
+    handoff cleanup can remove this folder if the parent exits unexpectedly.
+    """
+    target = Path(target_path).resolve()
+    if not (target / "paypamin_flow_launcher.py").is_file():
+        raise UpdateInstallError(_("Startfilen saknas: {script}", script=target / "paypamin_flow_launcher.py"))
+    current_platform = platform_key()
+    folder = Path(tempfile.mkdtemp(prefix="paypamin-flow-python-update-"))
+    release = ReleaseInfo(APP_VERSION, f"v{APP_VERSION}", "")
+    plan = UpdatePlan(release, current_platform, target, target, folder, Path(log_path))
+    return InstalledUpdate(plan=plan, replacements=[])
+
+
 def restart_updated_app(installed: InstalledUpdate):
     """Start the updated Python app without a console and return its process."""
 

@@ -17,6 +17,17 @@ class ConsolidatedErrorLogTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.log_dir = Path(self.temporary.name)
 
+    def test_unchanged_refresh_does_not_rewrite_error_file(self):
+        source = self.log_dir / "app.log"
+        source.write_text("2026-11-25 12:00:00,000 ERROR Still unresolved\n", encoding="utf-8")
+        first = refresh_error_log(self.log_dir)
+        original = first.path.read_bytes()
+        with patch.object(error_log, "_atomic_write", wraps=error_log._atomic_write) as write:
+            second = refresh_error_log(self.log_dir)
+        self.assertEqual(second.error_count, 1)
+        self.assertEqual(second.path.read_bytes(), original)
+        write.assert_not_called()
+
     def test_app_errors_keep_tracebacks_and_source_logs_are_unchanged(self):
         source = (
             "2026-10-30 10:00:00,000 INFO Application started\n"
