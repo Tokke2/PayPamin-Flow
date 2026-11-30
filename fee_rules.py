@@ -13,8 +13,8 @@ The amounts come from lag (1981:739) om ersättning för inkassokostnader m.m.:
 
 Two consequences shape this module:
 
-1. The app charges **one fee per claim**, never one per reminder letter. P2
-   therefore never adds a second fee on top of P1.
+1. The statutory model charges **one fee per claim**. The explicitly chosen
+   contractual per-reminder model adds one unit to each newly created reminder.
 2. A reminder fee requires an agreement made **no later than when the debt
    arose** (2 §). A condition printed only on the overdue invoice is normally
    too late, so that case is reported instead of being treated as valid.
@@ -24,8 +24,9 @@ lets anyone type a number:
 
 * ``statutory`` – the amounts above: 60 kr to a consumer, 450 kr to a business.
 * ``per_reminder`` – a flat **150 kr** per reminder, as stated in the invoice
-  terms. Against a business that is below the 450 kr right in 4 a § and lawful.
-  Against a **consumer it is above the 60 kr cap in 4 §**, and 6 § makes a
+  terms. This is a user-selected contractual model, not a statement that any
+  particular claim is enforceable. Against a **consumer it is above the 60 kr
+  cap in 4 §**, and 6 § makes a
   wider term void, so the amount cannot be enforced there. The app therefore
   warns on every consumer reminder instead of pretending it is lawful, and the
   statutory model stays one click away.
@@ -213,8 +214,9 @@ def legal_basis_key(customer_type, fee, model=FEE_MODEL_STATUTORY) -> str:
 def chargeable_fee(customer_type, fee, model=FEE_MODEL_STATUTORY) -> float:
     """Return the amount actually charged for one claim.
 
-    The fee is charged once per claim. There is no second fee for a second
-    reminder, and a negative amount is never charged.
+    This validates one charge, not the sum of several reminders. Statutory
+    charges apply once per claim; the contractual model can add one unit per
+    new reminder. A negative amount is never charged.
     """
     amount = _amount(fee)
     return max(0.0, min(amount, cap_for(customer_type, amount, model)))

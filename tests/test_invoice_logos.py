@@ -183,7 +183,7 @@ class InvoiceLogoTests(unittest.TestCase):
         calls = []
         chosen = []
         self.owner.selected = lambda: row
-        self.owner.write_letter = lambda record, level, fee, logo_path: calls.append((record["id"], level, logo_path))
+        self.owner.write_letter = lambda record, level, fee, logo_path: (calls.append((record["id"], level, logo_path)) or self.workspace / "p1.pdf")
         self.owner.refresh = lambda: None
 
         def choose(record, level):

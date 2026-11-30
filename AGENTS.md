@@ -80,6 +80,8 @@ Detta dokument samlar **alla hårda regler och arkitekturkrav** anpassade specif
 
 ## 7. Kvalitet, bakåtkompatibilitet & obligatoriska tester
 
+- **Fast avtalad ränta och separata avgiftsmodeller**: Nya påminnelser använder alltid appens fasta avtalsränta 23 % per år, aldrig ett fritt äldre inställningsvärde. Upplupen ränta får inte läggas till totalsumman utan en uttryckligt implementerad och verifierad beräkning. Den valda modellen `per_reminder` lägger 150 kr på P1 och ytterligare 150 kr på en ny P2 (totalt 300 kr). Den lagstadgade modellen dubbleras inte. Beloppen ska stämma mellan PDF, mejl, bekräftelse, journal och avgiftskolumn/export. Befintliga snapshots utan nya avgiftsdelar behåller sina historiska belopp; uppdatering eller omutskrift får inte skapa en ny debitering. Konsument-/avtalsvarningar och skydd mot retroaktiva villkor ska behållas.
+
 - **Inga tysta beroende- eller gränssnittsbrott**: Uppgradera aldrig användarens befintliga Python-installation i smyg. Bryt aldrig befintliga modulgränssnitt, SQLite-scheman eller tvåspråkiga översättningsnycklar (`sv`/`en` i `i18n.py`).
 - **Obligatorisk verifiering före leverans**: Innan ett arbete betraktas som klart måste:
   1. `python assets/verify_branding.py` passera utan fel.

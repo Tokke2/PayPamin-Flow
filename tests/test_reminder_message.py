@@ -126,9 +126,9 @@ class ReminderMessageTests(unittest.TestCase):
         calls = []
         self.owner = SimpleNamespace(
             selected=lambda: row,
-            write_letter=lambda record, level, fee, logo_path: calls.append(
+            write_letter=lambda record, level, fee, logo_path: (calls.append(
                 (record["id"], level, logo_path, record.get("reminder_message"))
-            ),
+            ) or self.workspace / "p1.pdf"),
             refresh=lambda: None,
         )
         for name in ("logo_file_path", "invoice_logo", "reminder_logo_files"):
@@ -167,7 +167,7 @@ class ReminderMessageTests(unittest.TestCase):
         calls = []
         self.owner = SimpleNamespace(
             selected=lambda: row,
-            write_letter=lambda record, level, fee, logo_path: calls.append(record.get("reminder_message")),
+            write_letter=lambda record, level, fee, logo_path: (calls.append(record.get("reminder_message")) or self.workspace / "p1.pdf"),
             refresh=lambda: None,
         )
         for name in ("logo_file_path", "invoice_logo", "reminder_logo_files"):

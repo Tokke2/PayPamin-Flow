@@ -557,7 +557,8 @@ class ReminderEditingTests(unittest.TestCase):
                     self.assertNotIn("once per claim", text)
                     self.assertIn("Avgift per påminnelse" if language == "sv" else "Fee per reminder", text)
                     self.assertIn("150,00" if language == "sv" else "150.00", text)
-                    self.assertIn("1 150,00" if language == "sv" else "1,150.00", text)
+                    expected = 1300.0 if level == "P2" else 1150.0
+                    self.assertIn(self.app.money(expected, "SEK"), text)
         self.app.set_language("sv")
 
     def test_avser_uses_two_original_description_lines_not_saved_footer_noise(self):

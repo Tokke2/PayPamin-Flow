@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.15
+
+- New contractual per-reminder P2 adds another SEK 150 to P1's SEK 150 (SEK 300 accumulated fees). Unit fee validation stays separate from accumulated fees. Statutory P2 repeats the existing claim charge without another fee.
+- Persist previous/current/total fee components in new snapshots and journal events; PDF, email, confirmations, fee column and exports use the same totals. Legacy snapshots retain their original amounts; reprints and settings changes do not add charges.
+- New reminders always use the fixed 23% annual contractual interest clause; no accrued interest is added. Historical clauses remain unchanged.
+- Record reminder dates, snapshots and charges only after successful PDF generation.
+
 ## 0.7.14
 
 - Per-reminder PDF terms and reminder-history prose now use the selected/saved contractual model without the contradictory once-per-claim wording. Statutory wording and existing fee arithmetic remain unchanged.

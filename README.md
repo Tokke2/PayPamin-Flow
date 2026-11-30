@@ -317,9 +317,9 @@ Appen har **två fasta avgiftsmodeller**, och du väljer mellan dem i **Inställ
 
 ### Tidigare modell: 150 kr per påminnelse (inte förvald)
 
-**150 kr** är en äldre valbar modell som behålls för bakåtkompatibilitet. Den debiteras högst en gång per fordran, inte en gång per brev. Från v0.7.7 är i stället den lagstadgade modellen standard även vid uppdatering av befintliga installationer.
+**150 kr per påminnelse** är en valbar avtalsmodell. Från v0.7.15 läggs 150 kr på P1 och ytterligare 150 kr på en ny P2, totalt 300 kr. Redan skapade påminnelser behåller sina belopp. Från v0.7.7 är i stället den lagstadgade modellen standard även vid uppdatering av befintliga installationer.
 
-- Mot **företag och myndigheter** är 150 kr lagligt: det ligger under den lagstadgade förseningsersättningen 450 kr enligt 4 a §, och den lägre ersättningen får alltid krävas.
+- Mot **företag och myndigheter** är detta den uttryckligen valda avtalsmodellen, inte ett automatiskt besked om att en viss avgift får krävas i varje enskilt fall. Den lagstadgade modellen med 450 kr är separat och kombineras inte med upprepade 150-kronorsavgifter.
 - Mot en **privatperson** gäller 4 § med ett tak på **60 kr**. 6 § gör ett vidare villkor ogiltigt, så 150 kr **kan inte krävas in** av en privatperson. Appen stoppar dig inte — du har uttryckligen valt modellen — men varje påminnelse till en privatperson visar en varning om taket i bekräftelsedialogen, och **den lagstadgade modellen finns ett klick bort** för just de fakturorna.
 
 ### Lagstadgad avgift enligt 4 § och 4 a § (förvald)
@@ -596,8 +596,8 @@ avgiftsberäkningen, totalsummorna eller redan skapade PDF:er.
 
 - Vid **avgift per påminnelse** saknar PDF-villkoret och historiktexten nu
   engångsformuleringen per fordran. Den lagstadgade modellen behåller den.
-  Detta ändrar texten, inte den befintliga beräkningen: P2 lägger fortfarande
-  inte automatiskt en ny avgift ovanpå P1-avgiften.
+  I 0.7.14 ändrades bara texten. Från 0.7.15 lägger en ny P2 i
+  avtalsmodellen till ytterligare 150 kr, se nedan.
 - PDF:en visar **23 % per år vid försenad betalning**. Kundtexten om ”endast om
   det avtalats” är borttagen; upplysningen om att ingen upplupen ränta ingår i
   beloppet finns kvar. Detta gör inte 23 % till lagstadgad ränta. Intern
@@ -612,3 +612,15 @@ avgiftsberäkningen, totalsummorna eller redan skapade PDF:er.
   snapshot. Originalet och fakturans sparade text ändras inte. Saknas original
   används högst två rensade sparade textrader; förlorade ursprungliga radbrytningar
   går inte att återskapa säkert från en redan sammanfogad text.
+
+### Nya P2-avgifter (0.7.15)
+
+- I avtalsmodellen **150 kr per påminnelse** debiterar P1 150 kr och en ny P2
+  ytterligare 150 kr, totalt 300 kr. PDF och mejl särredovisar tidigare och ny
+  avgift. Bekräftelse, journal och avgiftskolumn/export följer samma total.
+- Lagstadgad avgift debiteras fortfarande bara en gång per fordran. P2 behåller
+  modellen från P1 även om inställningen ändras.
+- Nya påminnelser använder alltid **23 % avtalsränta per år**. Ingen upplupen
+  ränta läggs till beloppet. Avtal och tillämpliga avgiftsregler måste beaktas.
+- Historiska snapshots behåller sina belopp. Omutskrift och logotypbyte skapar
+  inte någon ny avgift. Misslyckad PDF-generering registrerar ingen ny påminnelse.

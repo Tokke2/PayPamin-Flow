@@ -7,6 +7,7 @@ OCR för skannade PDF: se README.
 Copyright © 2026 Rickard Längkvist. Skapare: Rickard Längkvist.
 """
 from __future__ import annotations
+import math
 import os, re, sqlite3, sys, webbrowser, subprocess, threading, queue, importlib.util, logging, statistics, hashlib, tempfile, json, time, platform
 from logging.handlers import RotatingFileHandler
 from datetime import date, datetime, timedelta
@@ -1732,9 +1733,8 @@ def fee_model_for_terms(terms):
 def reminder_fee_model_for(row,level='P1'):
     """Return the model that belongs to the fee this reminder will charge.
 
-    P1 fixes the amount for the claim, so P2 uses the model P1 was created
-    with even if the setting has changed since. A changed setting therefore
-    only affects invoices without a reminder.
+    P2 keeps P1's model even after a settings change. Contractual per-reminder
+    fees accrue per new reminder; statutory fees remain once per claim.
     """
     if level=='P2':
         snapshot=read_reminder_snapshot(row_value(row,'p1_snapshot',''))
@@ -1745,10 +1745,9 @@ def reminder_fee_model_for(row,level='P1'):
 def reminder_fee_for(row,model=None):
     """Return the one fixed fee this invoice is charged under the chosen model.
 
-    ``per_reminder`` charges a flat 150 kr, the amount stated in the invoice
-    terms. ``statutory`` follows 4 § and 4 a §: 60 kr to a consumer and 450 kr
-    late-payment compensation to a business or authority. Both models charge
-    once per claim, never once per letter.
+    ``per_reminder`` charges 150 per newly created reminder. ``statutory``
+    follows 4 § and 4 a § once per claim. This function returns a unit fee;
+    reminder_fee_breakdown computes the accumulated amount separately.
     """
     return fee_for_model(model or current_fee_model(),invoice_customer_type(row))
 
@@ -1773,27 +1772,67 @@ def fee_issue_text(issue):
     return _(issue.key,**dict(issue.values))
 
 
-def charged_fee_for(row):
-    """Return the fee that was actually charged with P1, else 0."""
+def _saved_fee_amount(value):
+    amount=float(value or 0)
+    if not math.isfinite(amount) or amount<0:
+        raise ValueError('Invalid saved reminder fee')
+    return round(amount,2)
+
+
+def p1_charged_fee(row):
+    """Read P1's actual claim fee, not any later settings or P2 charges."""
     snapshot=read_reminder_snapshot(row_value(row,'p1_snapshot',''))
     if snapshot:
-        try:return float(snapshot['terms'].get('fee') or 0)
-        except (TypeError,ValueError):return 0.0
+        terms=snapshot['terms']
+        return _saved_fee_amount(terms.get('fee_total',terms.get('fee')))
     return reminder_fee_for(row) if row_value(row,'p1_date','') else 0.0
 
 
-def reminder_fee_for_level(row,level):
-    """Return the fee already fixed for this claim, or the lawful default.
+def charged_fee_for(row):
+    """Return accumulated fees from the latest saved reminder, without guessing."""
+    for column in ('p2_snapshot','p1_snapshot'):
+        snapshot=read_reminder_snapshot(row_value(row,column,''))
+        if snapshot:
+            terms=snapshot['terms']
+            return _saved_fee_amount(terms.get('fee_total',terms.get('fee')))
+    return p1_charged_fee(row)
 
-    P1 fixes the amount. P2 repeats it, because the law allows one fee per
-    claim; a changed setting only applies to invoices that have no P1 yet.
-    """
+
+def reminder_fee_for_level(row,level):
+    """Return one new fee, never a cumulative amount to validate against a cap."""
     if level=='P2':
         snapshot=read_reminder_snapshot(row_value(row,'p1_snapshot',''))
         if snapshot:
-            try:return float(snapshot['terms'].get('fee') or 0)
-            except (TypeError,ValueError):report_fault()
+            if fee_model_for_terms(snapshot['terms'])==FEE_MODEL_PER_REMINDER:
+                return PER_REMINDER_FEE
+            return _saved_fee_amount(snapshot['terms'].get('fee'))
     return reminder_fee_for(row)
+
+
+def reminder_fee_breakdown(row,level,fee,terms=None):
+    """Separate earlier fees, this reminder's charge, and total claim fees.
+
+    A supplied snapshot without the new fields is historical: its old claim
+    fee is never silently doubled. New P2 in the contractual model adds one
+    unit fee to P1. Statutory P2 only repeats P1's fee.
+    """
+    fee=_saved_fee_amount(fee)
+    if terms is not None:
+        if all(key in terms for key in ('fee_previous','fee_current','fee_total')):
+            previous=_saved_fee_amount(terms['fee_previous'])
+            current=_saved_fee_amount(terms['fee_current'])
+            total=_saved_fee_amount(terms['fee_total'])
+            if abs(previous+current-total)>0.005:
+                raise ValueError('Saved reminder fee breakdown does not add up')
+            return {'previous':previous,'current':current,'total':total}
+        return {'previous':fee if level=='P2' else 0.0,
+                'current':0.0 if level=='P2' else fee,'total':fee}
+    model=reminder_fee_model_for(row,level)
+    if level=='P2' and model==FEE_MODEL_PER_REMINDER:
+        previous=p1_charged_fee(row)
+        return {'previous':previous,'current':fee,'total':round(previous+fee,2)}
+    return {'previous':fee if level=='P2' else 0.0,
+            'current':0.0 if level=='P2' else fee,'total':fee}
 
 
 CUSTOMER_LANGUAGE_CHOICES=(
@@ -1866,14 +1905,17 @@ def capture_reminder_snapshot(row,fee,day,level,language=None):
     snapshot_row.pop('p2_snapshot',None)
     snapshot_row[level.lower()+'_date']=day
     chosen_language=language if language in SUPPORTED_LANGUAGES else effective_reminder_language(row)
+    terms=current_reminder_terms(
+        fee,invoice_customer_type(row),invoice_currency(row),
+        row_value(row,'fee_agreement','') or setting('fee_agreement'),
+        reminder_fee_model_for(row,level),
+    )
+    breakdown=reminder_fee_breakdown(row,level,fee)
+    terms.update(fee_previous=breakdown['previous'],fee_current=breakdown['current'],fee_total=breakdown['total'])
     return json.dumps({
         'version':1,
         'row':snapshot_row,
-        'terms':current_reminder_terms(
-            fee,invoice_customer_type(row),invoice_currency(row),
-            row_value(row,'fee_agreement','') or setting('fee_agreement'),
-            reminder_fee_model_for(row,level),
-        ),
+        'terms':terms,
         'language':chosen_language,
     },ensure_ascii=False,sort_keys=True)
 
@@ -2115,7 +2157,7 @@ def build_reminder_email_content(row,level,recipients):
     email_row=dict(row)
     try:followup=level=='P2' or int(email_row.get('sent_count') or 0)>0
     except (TypeError,ValueError):followup=level=='P2'
-    terms=current_reminder_terms(reminder_fee_for(row),invoice_customer_type(row),invoice_currency(row),invoice_fee_agreement(row))
+    terms=current_reminder_terms(reminder_fee_for_level(row,level),invoice_customer_type(row),invoice_currency(row),invoice_fee_agreement(row),reminder_fee_model_for(row,level))
     snapshot_column=level.lower()+'_snapshot'
     snapshot=read_reminder_snapshot(row[snapshot_column] if snapshot_column in row.keys() else '')
     snapshot_language=''
@@ -2126,6 +2168,8 @@ def build_reminder_email_content(row,level,recipients):
     doc_language=snapshot_language if snapshot_language in SUPPORTED_LANGUAGES else effective_reminder_language(email_row)
     try:fee=float(terms.get('fee') if terms.get('fee') is not None else reminder_fee_for(row))
     except (TypeError,ValueError):fee=reminder_fee_for(row)
+    saved_terms=terms if snapshot or row_value(row,level.lower()+'_date','') else None
+    breakdown=reminder_fee_breakdown(email_row,level,fee,saved_terms)
     customer_type=normalize_customer_type(terms.get('customer_type') or invoice_customer_type(email_row))
     remaining=max(0,float(email_row['amount'] or 0)-float(email_row['paid'] or 0))
     reminder_day=dparse(email_row.get(level.lower()+'_date')) or date.today()
@@ -2140,18 +2184,23 @@ def build_reminder_email_content(row,level,recipients):
     with language_override(doc_language):
         fee_label=_(fee_label_key(customer_type,fee,fee_model_for_terms(terms)))
         fee_text=f'{fee_label}: {money(fee,currency)}'
+        if level=='P2' and breakdown['current']>0:
+            fee_text=_(
+                'Avgift P1: {previous}\nAvgift P2 (denna): {current}\nPåminnelseavgifter totalt: {total}',
+                previous=money(breakdown['previous'],currency),current=money(breakdown['current'],currency),
+                total=money(breakdown['total'],currency),
+            )
         deadline=format_long_date(deadline_date)
         values={
             'invoice_no':invoice_no,'due_date':email_row['due_date'],
             'remaining':money(remaining,currency),'fee_text':fee_text,
-            'total':money(remaining+fee,currency),
+            'total':money(remaining+breakdown['total'],currency),
             'deadline':deadline,
         }
         subject=_('Faktura {invoice_no} – betalningspåminnelse',invoice_no=invoice_no)
         if company:subject+=f' / {company}'
         if followup:subject=('Re: ' if get_language()=='en' else 'SV: ')+subject
-        # Use the reminder's saved model, not a later global setting. This is
-        # wording only: it must not add another fee or alter historical totals.
+        # Saved fee components and model always win over later settings.
         if fee_model_for_terms(terms)==FEE_MODEL_PER_REMINDER:
             fee_policy=_('Avgift per påminnelse enligt avtal ingår i beloppet ovan.')
         elif level=='P2':
@@ -7551,10 +7600,9 @@ class ReminderApp(tk.Tk):
             fee=reminder_fee_for_level(r,level)
             fee_model=reminder_fee_model_for(r,level)
             assessment=assess_fee(invoice_customer_type(r),fee,invoice_currency(r),invoice_fee_agreement(r),fee_model)
-            # A fee already charged with P1 stays fixed. P2 repeats it and does
-            # not increase the claim, so an old, too high amount is reported
-            # instead of blocking the second reminder the customer is waiting for.
-            frozen=level=='P2' and bool(read_reminder_snapshot(row_value(r,'p1_snapshot','')))
+            # Only a repeated statutory charge may be grandfathered. A newly
+            # added contractual P2 charge must pass the normal validation.
+            frozen=level=='P2' and fee_model==FEE_MODEL_STATUTORY and bool(read_reminder_snapshot(row_value(r,'p1_snapshot','')))
             if assessment.blocked and not frozen:
                 problem=fee_issue_text(assessment.problems[0])
                 logger.warning('Reminder blocked by the fee rules: invoice=%s level=%s fee=%s problem=%s',r['id'],level,fee,problem)
@@ -7586,6 +7634,11 @@ class ReminderApp(tk.Tk):
             else:
                 deadline_line=_('Sista betalningsdag: {date}',date=deadline_bday.isoformat())
             confirmation=_('Skapa {level} för {invoice_no}?\n\n{label}: {fee}\n{note}\nMall: {template}\nSVG-logotyp: {logo}\n\nEn e-postförhandsgranskning visas om kunden har adresser. E-postappen öppnas först efter ditt godkännande. När Thunderbird är standardapp i Windows bifogas PDF:en automatiskt; annars bifogas den manuellt. Inget mejl skickas automatiskt.',level=level,invoice_no=r['invoice_no'],label=_(fee_label_key(invoice_customer_type(r),fee,fee_model)),fee=money(fee,r['currency']),note=reminder_fee_note(r),template=template_name,logo=logo_name)
+            if level=='P2' and fee_model==FEE_MODEL_PER_REMINDER:
+                breakdown=reminder_fee_breakdown(r,level,fee)
+                confirmation+='\n'+_('Avgift P1: {previous} · Ny avgift P2: {current} · Avgifter totalt: {total}',
+                    previous=money(breakdown['previous'],r['currency']),current=money(breakdown['current'],r['currency']),
+                    total=money(breakdown['total'],r['currency']))
             confirmation+='\n'+deadline_line
             confirmation+='\n\n'+_(INTEREST_CONFIRMATION)
             if doc_language!=get_language():
@@ -7617,17 +7670,18 @@ class ReminderApp(tk.Tk):
             reminder_row['reminder_subject']=(verified_subject['text'] if 'text' in verified_subject and not ledger_fallback_used
                                               else reminder_subject_for_row(r,use_source=not ledger_fallback_used))
             snapshot=capture_reminder_snapshot(reminder_row,fee,day,level,language=doc_language)
-            with connect() as db:
-                if level=='P1':
-                    db.execute('UPDATE invoices SET p1_date=?,p1_snapshot=?,sent_count=sent_count+1,logo_file=?,reminder_message=? WHERE id=?',(day,snapshot,logo_file,reminder_message,r['id']))
-                else:
-                    db.execute('UPDATE invoices SET p2_date=?,p2_snapshot=?,sent_count=sent_count+1,logo_file=?,reminder_message=? WHERE id=?',(day,snapshot,logo_file,reminder_message,r['id']))
             result=self.write_letter(reminder_row,level,fee,logo_path)
             if result:
+                # A failed PDF generation must not record a new charge/date.
+                with connect() as db:
+                    if level=='P1':
+                        db.execute('UPDATE invoices SET p1_date=?,p1_snapshot=?,sent_count=sent_count+1,logo_file=?,reminder_message=? WHERE id=?',(day,snapshot,logo_file,reminder_message,r['id']))
+                    else:
+                        db.execute('UPDATE invoices SET p2_date=?,p2_snapshot=?,sent_count=sent_count+1,logo_file=?,reminder_message=? WHERE id=?',(day,snapshot,logo_file,reminder_message,r['id']))
                 latest=(r,level,result)
                 try:
                     record_reminder_journal(
-                        DB_PATH,JOURNAL_PATH,r['id'],level,day,fee,current_reminder_terms(fee,invoice_customer_type(r),invoice_currency(r),invoice_fee_agreement(r),fee_model),
+                        DB_PATH,JOURNAL_PATH,r['id'],level,day,fee,read_reminder_snapshot(snapshot)['terms'],
                         doc_language,Path(logo_path).name if logo_path else (logo_file or ''),Path(str(result)).name,
                     )
                     logger.info('Reminder journal updated: invoice=%s level=%s date=%s',r['id'],level,day)
@@ -7799,14 +7853,16 @@ class ReminderApp(tk.Tk):
 
     def write_letter(self,r,level,fee,logo_path='',reminder_date=None,output_path=None,parent=None,reminder_terms=None):
         today=reminder_date or date.today();remaining=max(0,float(r['amount'] or 0)-float(r['paid'] or 0))
-        effective_terms=reminder_terms or current_reminder_terms(fee,invoice_customer_type(r),invoice_currency(r),invoice_fee_agreement(r))
+        effective_terms=reminder_terms or current_reminder_terms(fee,invoice_customer_type(r),invoice_currency(r),invoice_fee_agreement(r),reminder_fee_model_for(r,level))
         customer_type=normalize_customer_type(effective_terms.get('customer_type') or invoice_customer_type(r))
-        if reminder_terms is None:
+        repeated_statutory=(level=='P2' and fee_model_for_terms(effective_terms)==FEE_MODEL_STATUTORY
+                            and bool(read_reminder_snapshot(row_value(r,'p1_snapshot',''))))
+        if reminder_terms is None and not repeated_statutory:
             # A new reminder is capped by law. A regenerated one keeps the
             # amount that was already printed, so history never changes.
             fee=chargeable_fee(customer_type,fee,fee_model_for_terms(effective_terms))
-        # One fee per claim: P2 repeats the P1 fee, it never adds a second one.
-        total=remaining+float(fee or 0)
+        breakdown=reminder_fee_breakdown(r,level,fee,reminder_terms)
+        total=remaining+breakdown['total']
         deadline_days_val=int(effective_terms.get('payment_deadline_days') or 5)
         deadline_date=reminder_deadline_date(today,deadline_days_val,effective_terms if reminder_terms is not None else None)
         doc_language=get_language() if reminder_terms is not None else effective_reminder_language(r)
@@ -7861,9 +7917,11 @@ class ReminderApp(tk.Tk):
         from reportlab.lib.units import mm
         from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, HRFlowable, Flowable
         from xml.sax.saxutils import escape
-        effective_terms=reminder_terms or current_reminder_terms(fee,invoice_customer_type(r),invoice_currency(r),invoice_fee_agreement(r))
+        effective_terms=reminder_terms or current_reminder_terms(fee,invoice_customer_type(r),invoice_currency(r),invoice_fee_agreement(r),reminder_fee_model_for(r,level))
         customer_type=normalize_customer_type(effective_terms.get('customer_type') or invoice_customer_type(r))
         fee_model=fee_model_for_terms(effective_terms)
+        breakdown=reminder_fee_breakdown(r,level,fee,reminder_terms)
+        total=remaining+breakdown['total']
         fee_label=_(fee_label_key(customer_type,fee,fee_model))
         currency=normalize_currency(r['currency'])
         styles=getSampleStyleSheet()
@@ -7919,12 +7977,16 @@ class ReminderApp(tk.Tk):
         fee_line=fee_label if level=='P1' else _('{label} (påminnelse 1)',label=fee_label)
         rows=[[Paragraph(f"<b>{_('Specifikation')}</b>",styles['SmallText']),Paragraph(f"<b>{_('Belopp')}</b>",styles['RightSmall'])],
               [Paragraph(_('Faktura {invoice_no} – obetalt belopp',invoice_no=escape(str(r['invoice_no']))),styles['SmallText']),Paragraph(money(remaining,currency),styles['RightSmall'])]]
-        if fee>0:rows.append([Paragraph(escape(fee_line),styles['SmallText']),Paragraph(money(fee,currency),styles['RightSmall'])])
+        if level=='P2' and breakdown['current']>0:
+            for label,amount in ((_("Avgift P1"),breakdown['previous']),(_("Avgift P2 (denna)"),breakdown['current'])):
+                if amount>0:rows.append([Paragraph(escape(label),styles['SmallText']),Paragraph(money(amount,currency),styles['RightSmall'])])
+        elif breakdown['total']>0:
+            rows.append([Paragraph(escape(fee_line),styles['SmallText']),Paragraph(money(breakdown['total'],currency),styles['RightSmall'])])
         rows.append([Paragraph(f"<b>{_('ATT BETALA')}</b>",styles['SmallText']),Paragraph(f'<b>{money(total,currency)}</b>',styles['RightSmall'])])
         tab=Table(rows,colWidths=[112*mm,54*mm]);tab.setStyle(TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('LINEBELOW',(0,0),(-1,0),.8,colors.HexColor('#444444')),('LINEBELOW',(0,1),(-1,-2),.3,colors.HexColor('#cccccc')),('LINEABOVE',(0,-1),(-1,-1),.8,colors.HexColor('#444444')),('TOPPADDING',(0,0),(-1,-1),5),('BOTTOMPADDING',(0,0),(-1,-1),4)]));story += [Spacer(1,4*mm),tab,Spacer(1,4*mm)]
         hist=[[Paragraph(f"<b>{_('Påminnelse')}</b>",styles['SmallText']),Paragraph(f"<b>{_('Datum')}</b>",styles['SmallText']),Paragraph(f"<b>{_('Avgift')}</b>",styles['RightSmall'])],
-              [Paragraph(_('Påminnelse 1'),styles['SmallText']),Paragraph(escape(str(r['p1_date'] or today.isoformat())),styles['SmallText']),Paragraph(money(fee,currency) if fee>0 else '—',styles['RightSmall'])]]
-        if level=='P2':hist.append([Paragraph(_('Påminnelse 2 (denna)'),styles['SmallText']),Paragraph(today.isoformat(),styles['SmallText']),Paragraph('—',styles['RightSmall'])])
+              [Paragraph(_('Påminnelse 1'),styles['SmallText']),Paragraph(escape(str(r['p1_date'] or today.isoformat())),styles['SmallText']),Paragraph(money(breakdown['previous'] if level=='P2' else breakdown['current'],currency) if (breakdown['previous'] if level=='P2' else breakdown['current'])>0 else '—',styles['RightSmall'])]]
+        if level=='P2':hist.append([Paragraph(_('Påminnelse 2 (denna)'),styles['SmallText']),Paragraph(today.isoformat(),styles['SmallText']),Paragraph(money(breakdown['current'],currency) if breakdown['current']>0 else '—',styles['RightSmall'])])
         ht=Table(hist,colWidths=[78*mm,54*mm,34*mm]);ht.setStyle(TableStyle([('GRID',(0,0),(-1,-1),.35,colors.HexColor('#aaaaaa')),('BACKGROUND',(0,0),(-1,0),colors.HexColor('#f1f1f1')),('VALIGN',(0,0),(-1,-1),'TOP'),('TOPPADDING',(0,0),(-1,-1),3),('BOTTOMPADDING',(0,0),(-1,-1),2)]));story += [ht,Spacer(1,3*mm)]
         if fee>0:
             if fee_model==FEE_MODEL_PER_REMINDER:
@@ -8140,14 +8202,14 @@ class ReminderApp(tk.Tk):
         def update_fee_summary(*_args):
             if chosen_fee_model()==FEE_MODEL_PER_REMINDER:
                 fee_summary.configure(text=_('Avgift per påminnelse: {fee}',fee=money(PER_REMINDER_FEE)))
-                fee_model_hint.configure(text=_('150 kr per påminnelse enligt avtal, en gång per fordran. Mot en privatperson gäller 4 § med högst 60 kr, så välj den lagstadgade modellen när påminnelsen ska gälla en privatperson.'))
+                fee_model_hint.configure(text=_('150 kr per ny påminnelse enligt avtal: P1 150 kr, P2 ytterligare 150 kr. Mot en privatperson gäller 4 § med högst 60 kr, så välj den lagstadgade modellen för privatpersoner.'))
             else:
                 fee_summary.configure(text=_('Påminnelseavgift: {fee} · Förseningsersättning: {compensation}',
                                              fee=money(REMINDER_FEE_CAP),compensation=money(LATE_PAYMENT_COMPENSATION)))
                 fee_model_hint.configure(text=_('Beloppen följer lag (1981:739): privatpersoner får påminnelseavgift enligt 4 § och företag eller myndigheter förseningsersättning enligt 4 a §.'))
         model_combo.bind('<<ComboboxSelected>>',update_fee_summary)
         update_fee_summary()
-        hint('Avgiften debiteras en gång per fordran, aldrig en gång per påminnelse. En redan skapad påminnelse behåller sitt belopp.')
+        hint('Lagstadgad avgift debiteras en gång per fordran. Modellen avgift per påminnelse lägger till 150 kr vid varje ny påminnelse. Redan skapade påminnelser behåller sina belopp.')
         agreement_var=tk.StringVar(value=_(AGREEMENT_LABELS[normalize_agreement(setting('fee_agreement'))]))
         agreement_frame=ttk.Frame(form)
         agreement_label=ttk.Label(agreement_frame,text=_('Var avtalas påminnelseavgiften som standard?'),style='Sub.TLabel',justify='left')

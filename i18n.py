@@ -14,6 +14,12 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Avgift P1": "P1 fee",
+    "Avgift P2 (denna)": "P2 fee (this reminder)",
+    "Avgift P1: {previous}\nAvgift P2 (denna): {current}\nPåminnelseavgifter totalt: {total}": "P1 fee: {previous}\nP2 fee (this reminder): {current}\nTotal reminder fees: {total}",
+    "Avgift P1: {previous} · Ny avgift P2: {current} · Avgifter totalt: {total}": "P1 fee: {previous} · New P2 fee: {current} · Total fees: {total}",
+    "150 kr per ny påminnelse enligt avtal: P1 150 kr, P2 ytterligare 150 kr. Mot en privatperson gäller 4 § med högst 60 kr, så välj den lagstadgade modellen för privatpersoner.": "SEK 150 per new reminder by agreement: P1 SEK 150, P2 another SEK 150. For consumers section 4 caps the fee at SEK 60; choose the statutory model for consumers.",
+    "Lagstadgad avgift debiteras en gång per fordran. Modellen avgift per påminnelse lägger till 150 kr vid varje ny påminnelse. Redan skapade påminnelser behåller sina belopp.": "Statutory fees are charged once per claim. The per-reminder model adds SEK 150 for each new reminder. Existing reminders keep their amounts.",
     "Ingen upplupen ränta ingår i beloppet att betala.": "No accrued interest is included in the amount due.",
     "Ovanstående påminnelser har skickats för fakturan. Avgift per påminnelse enligt avtal ingår i beloppet ovan.": "The reminders above have been sent for this invoice. The agreed fee per reminder is included in the amount above.",
     "Varan förblir vår egendom tills full betalning erlagts. Eventuella anmärkningar på fakturan ska göras inom {days} dagar. {label}: {fee}. Vid beställning av specialdelar lämnas ingen returrätt.": "The goods remain our property until full payment has been received. Any objections to the invoice must be made within {days} days. {label}: {fee}. Special-order parts cannot be returned.",
