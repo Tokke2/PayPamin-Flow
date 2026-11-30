@@ -15,6 +15,9 @@ class FeeModelTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.workspace = Path(self.temporary.name)
         self.app = load_headless_app(self.workspace)
+        reveal = patch.object(self.app, "reveal_file")
+        self.reveal_file = reveal.start()
+        self.addCleanup(reveal.stop)
         self.app.DB_PATH = self.workspace / "fees.sqlite3"
         self.app.JOURNAL_PATH = self.workspace / "reminder_journal.json"
         self.app.EXPORT_DIR = self.workspace / "export"
@@ -327,6 +330,9 @@ class FeeModelChoiceTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.workspace = Path(self.temporary.name)
         self.app = load_headless_app(self.workspace)
+        reveal = patch.object(self.app, "reveal_file")
+        self.reveal_file = reveal.start()
+        self.addCleanup(reveal.stop)
         self.app.DB_PATH = self.workspace / "model.sqlite3"
         self.app.JOURNAL_PATH = self.workspace / "journal.json"
         self.app.EXPORT_DIR = self.workspace / "export"

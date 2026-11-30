@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.14
+
+- Per-reminder PDF terms and reminder-history prose now use the selected/saved contractual model without the contradictory once-per-claim wording. Statutory wording and existing fee arithmetic remain unchanged.
+- After the completed PDF is atomically saved, reveal/select it in Explorer or Finder (Freedesktop ShowItems on supporting Linux desktops) and independently open it in the default PDF viewer. Unsupported Linux selection falls back to opening the folder. Launch failures are logged/reported without undoing a saved PDF.
+- Customer-facing interest notice now only states that no accrued interest is included in the total. The 23% annual late-payment term remains; internal consent/contract safeguards and historical rate-free snapshots are unchanged.
+- Reminder subject now uses at most two original description lines from the correctly matched invoice section, excluding footer/payment instructions. Reuses the existing P1 verification read rather than rescanning the PDF. Subject is frozen in new reminder snapshots; stored invoice text/import schemas are not rewritten. If the original is unavailable, use at most two cleaned saved-note lines without inventing missing line breaks.
+
 ## 0.7.13
 
 - Reminder email wording now follows the reminder's fee model: the contractual per-reminder model no longer says the fee is charged once per invoice, on either P1 or P2. The statutory model retains its existing once-per-invoice wording. Saved reminder models (including legacy model inference), language, amounts and deadlines take precedence over later setting changes. No fee-calculation or historical-document changes.

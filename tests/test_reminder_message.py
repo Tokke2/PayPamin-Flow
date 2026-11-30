@@ -21,6 +21,9 @@ class ReminderMessageTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.workspace = Path(self.temporary.name)
         self.app = load_headless_app(self.workspace)
+        reveal = patch.object(self.app, "reveal_file")
+        self.reveal_file = reveal.start()
+        self.addCleanup(reveal.stop)
         self.app.DB_PATH = self.workspace / "reminder-message.sqlite3"
         self.app.EXPORT_DIR = self.workspace / "export"
         self.app.SVG_DIR = self.workspace / "svg"

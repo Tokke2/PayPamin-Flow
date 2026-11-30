@@ -2,7 +2,22 @@
 
 > Förslagen är kandidater utifrån praktiska användarbehov, inte verifierade påståenden om konkurrenter eller uppmätt efterfrågan. Listorna har skrivits direkt i chatten. Presenterade förslag sparas här som spärrlista för kommande 10-/25-förslagslistor.
 
-## Senast presenterat i chatten (25 st — v0.7.12-arbetet)
+## Senast presenterat i chatten (10 st — 10-meddelanderegeln, v0.7.14-arbetet)
+
+1. **Varning för förväxlingsbara tecken** — flagga exempelvis latinska och kyrilliska bokstäver som ser likadana ut i kundnamn eller mejldomäner.
+2. **Digital signering av utgående PDF** — låt användaren signera färdiga brev med eget certifikat, utan att privata nycklar lämnar datorn.
+3. **Beroende- och licensförteckning** — visa ett maskinläsbart SBOM med versioner och licenser för appens medföljande komponenter.
+4. **Utgivarsignerade uppdateringar** — verifiera paket mot en fast betrodd utgivarnyckel, utöver kontrollsumman från nedladdningskällan.
+5. **Kvalitetskontroll av skanningen** — flagga reflexer, oskärpa och avklippta kanter innan tolkade fakturavärden godkänns.
+6. **Språkgranskning sida vid sida** — jämför svenska och engelska brevtexter med samma belopp och datum före utskick.
+7. **Mottagarmärkt exportkopia** — lägg valbar vattenstämpel med mottagare och ändamål på externa dokumentkopior, utan att ändra originalet.
+8. **Fördelat betalningsansvar** — dokumentera när flera betalningsansvariga har uttryckligen avtalade andelar av samma skuld.
+9. **Utskriftskalibrering med måttlinjal** — kontrollera att skrivardrivrutinen inte krymper eller förstorar brevets faktiska pappersmått.
+10. **Kundens samlade kreditutrymme** — jämför obetald exponering med en manuellt beslutad kundgräns före nya kreditköp.
+
+---
+
+## Tidigare presenterad lista (25 st — v0.7.12-arbetet)
 
 1. **Preskriptionsbevakning med granskningskrav** — samla relevanta datum och underlag, men kräv juridisk bedömning innan appen drar slutsatser om preskription.
 2. **Konkurs- och rekonstruktionsspärr** — pausa vanliga kravåtgärder när användaren registrerat ett sådant förfarande.

@@ -17,6 +17,9 @@ class ReminderEditingTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.workspace = Path(self.temporary.name)
         self.app = load_headless_app(self.workspace)
+        reveal = patch.object(self.app, "reveal_file")
+        self.reveal_file = reveal.start()
+        self.addCleanup(reveal.stop)
         self.app.DB_PATH = self.workspace / "reminder-editing.sqlite3"
         self.app.EXPORT_DIR = self.workspace / "export"
         self.app.SVG_DIR = self.workspace / "svg"
@@ -433,10 +436,11 @@ class ReminderEditingTests(unittest.TestCase):
             self.owner, path, dict(row), "P1", 60.0, self.original_date, 1000.0, 1060.0, "", "",
         )
         text = self.pdf_text(path)
-        # Everything the invoice actually documents is still there.
+        # Payment data belongs to the separate payment section, not Avser.
         self.assertIn("Tadega AB", text)
-        self.assertIn("Swish 123 188 42 87", text)
-        self.assertIn("fakturanummret", text)
+        self.assertIn("Swish: 123 188 42 87", text)
+        self.assertNotIn("fakturanummret", text)
+        self.assertNotIn("Avser:", text)
         self.assertIn("egendom tills full betalning", text)
         self.assertIn("anmärkningar på fakturan", text)
         # Old invoice clauses are stripped; the new rate is printed separately.
@@ -516,12 +520,12 @@ class ReminderEditingTests(unittest.TestCase):
                     self.assertEqual(text.count("23 %"), 1)
                     if language == "sv":
                         self.assertIn("per år", text)
-                        self.assertIn("endast om det avtalats", text)
+                        self.assertNotIn("endast om det avtalats", text)
                         self.assertIn("Ingen upplupen ränta", text)
                         self.assertIn("1 060,00 kr", text)
                     else:
                         self.assertIn("per annum", text)
-                        self.assertIn("only if agreed", text)
+                        self.assertNotIn("only if agreed", text)
                         self.assertIn("No accrued interest", text)
         self.app.set_language("sv")
 
@@ -537,6 +541,52 @@ class ReminderEditingTests(unittest.TestCase):
         text = self.pdf_text(path).casefold()
         self.assertNotIn("23 %", text)
         self.assertNotIn("ränta", text)
+
+    def test_per_reminder_pdf_footer_never_says_once_per_claim(self):
+        row, _ = self.save_p1()
+        self.app.set_setting("fee_model", "per_reminder")
+        for language in ("sv", "en"):
+            for level in ("P1", "P2"):
+                with self.subTest(language=language, level=level):
+                    self.app.set_language(language)
+                    path = self.workspace / f"per-reminder-{language}-{level}.pdf"
+                    self.app.ReminderApp.write_pdf(self.owner, path, dict(row), level, 150.0,
+                                                   self.original_date, 1000.0, 1150.0, "", "")
+                    text = self.pdf_text(path)
+                    self.assertNotIn("en gång per fordran", text)
+                    self.assertNotIn("once per claim", text)
+                    self.assertIn("Avgift per påminnelse" if language == "sv" else "Fee per reminder", text)
+                    self.assertIn("150,00" if language == "sv" else "150.00", text)
+                    self.assertIn("1 150,00" if language == "sv" else "1,150.00", text)
+        self.app.set_language("sv")
+
+    def test_avser_uses_two_original_description_lines_not_saved_footer_noise(self):
+        row, _ = self.save_p1()
+        original = self.workspace / "original-subject.pdf"
+        def original_pdf(description):
+            with fitz.open() as document:
+                page = document.new_page()
+                page.insert_text((50, 50), f"Fakturanummer: {row['invoice_no']}\nBeskrivning\n" + description)
+                document.save(original)
+        original_pdf("Avbetalning 3 pa Hummer H2 Limousine\nmed reg. DNG726 enligt avtal.\nTredje raden ska inte kopieras\nEO Enligt Ovan Tot\nBetalning sker till Tadega AB. Swish 123")
+        values = dict(row)
+        values.update(source=str(original), source_hash="", note="Wrong saved text EO Enligt Ovan Tot Betalning sker till Tadega AB.")
+        snapshot = self.app.capture_reminder_snapshot(values, 60.0, self.original_date.isoformat(), "P1")
+        saved = self.app.read_reminder_snapshot(snapshot)
+        subject = "Avbetalning 3 pa Hummer H2 Limousine med reg. DNG726 enligt avtal."
+        self.assertEqual(saved["row"]["reminder_subject"], subject)
+        # Once captured, the reminder uses its own original subject, even if the
+        # source file is replaced later. The invoice's saved note is untouched.
+        original.unlink()
+        original_pdf("Changed original description")
+        path = self.workspace / "original-subject-reminder.pdf"
+        self.app.ReminderApp.write_pdf(self.owner, path, saved["row"], "P1", 60.0,
+                                      self.original_date, 1000.0, 1060.0, "", "", saved["terms"])
+        text = " ".join(self.pdf_text(path).split())
+        self.assertIn(subject, text)
+        for unwanted in ("Wrong saved text", "EO Enligt Ovan", "Tredje raden", "Changed original"):
+            self.assertNotIn(unwanted, text)
+        self.assertEqual(values["note"], "Wrong saved text EO Enligt Ovan Tot Betalning sker till Tadega AB.")
 
     def test_write_letter_passes_snapshot_terms_to_pdf_writer(self):
         row, original_path = self.save_p1()

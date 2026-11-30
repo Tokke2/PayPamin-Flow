@@ -590,3 +590,25 @@ för text om engångsavgift per faktura. Den lagstadgade modellen behåller sin
 engångstext. För skapade påminnelser styr den sparade avgiftsmodellen, även om
 inställningen ändrats senare. Detta ändrar bara mejlets formulering, inte
 avgiftsberäkningen, totalsummorna eller redan skapade PDF:er.
+
+
+### Påminnelse-PDF och originalets beskrivning (0.7.14)
+
+- Vid **avgift per påminnelse** saknar PDF-villkoret och historiktexten nu
+  engångsformuleringen per fordran. Den lagstadgade modellen behåller den.
+  Detta ändrar texten, inte den befintliga beräkningen: P2 lägger fortfarande
+  inte automatiskt en ny avgift ovanpå P1-avgiften.
+- PDF:en visar **23 % per år vid försenad betalning**. Kundtexten om ”endast om
+  det avtalats” är borttagen; upplysningen om att ingen upplupen ränta ingår i
+  beloppet finns kvar. Detta gör inte 23 % till lagstadgad ränta. Intern
+  avtalsbekräftelse och skydd mot retroaktiva villkor finns kvar.
+- Efter att PDF:en sparats öppnas den i standardvisaren och visas/markeras i
+  filhanteraren. Windows använder Explorer, macOS Finder och Linux
+  Freedesktop ShowItems när filhanteraren stöder det. Annars öppnas mappen
+  utan garanterad markering. Fel i något av öppningsstegen tar inte bort filen.
+- **Avser** använder högst två beskrivningsrader från rätt fakturadel i
+  originalet, inte dokumentets två översta rubrikrader. Artikelnummer-/belopps-
+  kolumner och betalningssidfot filtreras bort. Texten fryses i nya påminnelsers
+  snapshot. Originalet och fakturans sparade text ändras inte. Saknas original
+  används högst två rensade sparade textrader; förlorade ursprungliga radbrytningar
+  går inte att återskapa säkert från en redan sammanfogad text.

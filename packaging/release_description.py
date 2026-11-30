@@ -66,6 +66,10 @@ def replace_block(body: str, block: str) -> str:
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
 ### Nyheter i denna version
+- **Rätt avgiftstext även i PDF**: Modellen avgift per påminnelse visar inte längre ”högst en gång per fordran”. Beloppsberäkningen är oförändrad.
+- **Öppna och hitta skapad PDF**: Öppnar PDF:en samt visar och markerar filen i filhanteraren där plattformen stöder det. Sparad fil bevaras även om visningen misslyckas.
+- **Renare räntevillkor**: Visar 23 % per år vid sen betalning och att ingen upplupen ränta ingår i totalsumman. Intern avtalskontroll finns kvar.
+- **Avser från originalets två första beskrivningsrader**: Filtrerar bort betalningssidfot och fryser texten i nya påminnelsers snapshot.
 - **Avgiftstext efter vald modell**: P1/P2-mejl säger inte längre ”en gång per faktura” när påminnelsens modell är avgift per påminnelse enligt avtal. Sparad modell och språk respekteras; belopp, beräkning och tidigare PDF:er ändras inte.
 - **Fungerande hantering av aktiva fel**: Rättat detaljvisning och markering av valda fel, skärmanpassade knappar och horisontell tabellrullning. Fel raderas inte på grund av ålder.
 - **Verifierad automatisk felåterhämtning för uppdateringshämtning**: Ett lyckat återförsök rensar bara tidigare märkta hämtningsfel för samma operation. Andra fel bevaras.

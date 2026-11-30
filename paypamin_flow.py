@@ -76,6 +76,7 @@ import invoice_export
 import invoice_trash
 from invoice_parser import (
     clean_customer_zone_text, clean_invoice_note, clean_payment_terms_zone,
+    clean_reminder_subject, extract_reminder_subject,
     extract_invoice_sections, normalize_date, parse_amount_value,
     parse_invoice_text, parse_payment_terms_days,
 )
@@ -572,6 +573,39 @@ def configure_windows_window_icon(window):
     except Exception as exc:
         logger.warning('Native Windows window icon could not be configured: %s',exc)
         return False
+
+
+def reveal_file(path):
+    """Reveal a completed file, selecting it where the desktop supports it."""
+    target=Path(path).resolve()
+    if not target.is_file():raise FileNotFoundError(target)
+    if sys.platform.startswith('win'):
+        subprocess.Popen(['explorer.exe','/select,',str(target)],
+                         stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                         creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        return True
+    if sys.platform=='darwin':
+        subprocess.Popen(['open','-R',str(target)],stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL,start_new_session=True)
+        return True
+    # Freedesktop selection is standard across supporting Linux file managers.
+    # No shell or terminal is involved. Unsupported desktops still open parent.
+    import shutil
+    if shutil.which('gdbus'):
+        try:
+            subprocess.run([
+                'gdbus','call','--session','--dest','org.freedesktop.FileManager1',
+                '--object-path','/org/freedesktop/FileManager1','--method',
+                'org.freedesktop.FileManager1.ShowItems',
+                "['"+target.as_uri()+"']",'',
+            ],check=True,timeout=3,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            return True
+        except (OSError,subprocess.SubprocessError):
+            logger.warning('File selection unavailable; opening containing folder',exc_info=True)
+    else:
+        logger.warning('File-manager selection unavailable without gdbus; opening containing folder')
+    open_path(target.parent)
+    return False
 
 
 def open_path(path):
@@ -1112,7 +1146,7 @@ def compare_invoice_pdf_values(row, pdf_values):
     return differences
 
 
-def verify_invoice_source(row, zone_applier=None):
+def verify_invoice_source(row, zone_applier=None, subject_sink=None):
     """Check an existing source PDF before P1; manual/missing sources are unchanged."""
     values = dict(row)
     source = str(values.get('source') or '').strip()
@@ -1130,7 +1164,9 @@ def verify_invoice_source(row, zone_applier=None):
     candidate = find_invoice_pdf_candidate(values, candidates)
     if candidate is None:
         return [{'field': 'source', 'saved': values.get('invoice_no', ''), 'pdf': ''}]
-    _section, pdf_values, _candidate_hash = candidate
+    section, pdf_values, _candidate_hash = candidate
+    if subject_sink is not None:
+        subject_sink["text"]=reminder_note_text(extract_reminder_subject(section.text))
     return compare_invoice_pdf_values(values, pdf_values)
 
 
@@ -1825,6 +1861,7 @@ def capture_reminder_snapshot(row,fee,day,level,language=None):
     """Keep original P1/P2 content so a later logo edit changes only the logo."""
     if level not in ('P1','P2'):raise ValueError('Unknown reminder level')
     snapshot_row=dict(row)
+    snapshot_row['reminder_subject']=reminder_subject_for_row(row)
     snapshot_row.pop('p1_snapshot',None)
     snapshot_row.pop('p2_snapshot',None)
     snapshot_row[level.lower()+'_date']=day
@@ -2045,6 +2082,22 @@ def reminder_note_text(note):
         sentence for sentence in reminder_note_sentences(note)
         if not reminder_note_term_clause(sentence)
     )).strip()
+
+
+def reminder_subject_for_row(row, use_source=True):
+    """Freeze two original description lines, matching the correct PDF section."""
+    saved=row_value(row,'reminder_subject',None)
+    if saved is not None:return str(saved)
+    source=str(row_value(row,'source','') or '').strip()
+    if use_source and source and Path(source).is_file():
+        try:
+            candidate=find_invoice_pdf_candidate(row,read_invoice_candidates(Path(source)))
+            if candidate is not None:
+                return reminder_note_text(extract_reminder_subject(candidate[0].text))
+            logger.warning('Reminder subject original section not uniquely matched: invoice=%s',row_value(row,'invoice_no',''))
+        except Exception:
+            logger.exception('Could not extract the original reminder subject; using cleaned saved note')
+    return reminder_note_text(clean_reminder_subject(row_value(row,'note','')))
 
 
 def reminder_note_omitted(note):
@@ -7443,6 +7496,7 @@ class ReminderApp(tk.Tk):
         logo_choice=None
         while stage in ('P1 att skapa','P2 att skapa'):
             level='P1' if stage.startswith('P1') else 'P2'
+            verified_subject={}
             if level == 'P1':
                 source_differences=[]
                 try:
@@ -7455,7 +7509,7 @@ class ReminderApp(tk.Tk):
                                 path, r['template_vendor'], pdf_values,
                                 page_indexes=section.page_indexes,
                             )
-                    source_differences = verify_invoice_source(r, zone_applier=zone_applier)
+                    source_differences = verify_invoice_source(r, zone_applier=zone_applier, subject_sink=verified_subject)
                 except Exception as exc:
                     logger.exception('Original invoice verification failed before P1: invoice=%s',r['id'])
                     if has_ledger_import_basis(r):
@@ -7560,6 +7614,8 @@ class ReminderApp(tk.Tk):
             # the next reminder and for a regeneration.
             reminder_row=dict(r)
             reminder_row['logo_file']=logo_file;reminder_row['reminder_message']=reminder_message
+            reminder_row['reminder_subject']=(verified_subject['text'] if 'text' in verified_subject and not ledger_fallback_used
+                                              else reminder_subject_for_row(r,use_source=not ledger_fallback_used))
             snapshot=capture_reminder_snapshot(reminder_row,fee,day,level,language=doc_language)
             with connect() as db:
                 if level=='P1':
@@ -7724,6 +7780,7 @@ class ReminderApp(tk.Tk):
             else:
                 # Older reminders have no snapshot. Freeze the values used for
                 # this successful regeneration before any later edit.
+                updated['reminder_subject']=reminder_subject_for_row(updated,use_source=False)
                 snapshot_payload=json.loads(capture_reminder_snapshot(updated,fee,original_date.isoformat(),level))
                 snapshot_payload['terms']=reminder_terms
                 snapshot_text=json.dumps(snapshot_payload,ensure_ascii=False,sort_keys=True)
@@ -7766,6 +7823,11 @@ class ReminderApp(tk.Tk):
                 else:self.write_pdf(temporary_pdf,r,level,fee,today,remaining,total,p2_warning,logo_path,effective_terms)
             os.replace(temporary_pdf,pdf_out)
             logger.info('Reminder PDF created: path=%s',pdf_out)
+            try:
+                reveal_file(pdf_out)
+            except Exception as reveal_exc:
+                logger.exception('Could not reveal generated reminder PDF')
+                messagebox.showwarning(_('PDF skapad'),_('PDF:en sparades men mappen kunde inte öppnas.\n{path}\n\n{error}',path=pdf_out,error=reveal_exc),**dialog_options)
             try:
                 open_path(pdf_out)
                 logger.info('Opened generated PDF in default viewer')
@@ -7848,7 +7910,7 @@ class ReminderApp(tk.Tk):
             # An empty message adds nothing at all - no label, no frame, no gap.
             story.append(Paragraph(escape(reminder_message),styles['MessageText']))
         raw_note=str(r['note'] or '').strip()
-        note=reminder_note_text(raw_note)
+        note=reminder_subject_for_row(r,use_source=reminder_terms is None)
         if note!=raw_note:
             logger.info('Reminder note leaves out fee/interest wording: invoice=%s omitted=%d',r['invoice_no'],len(reminder_note_omitted(raw_note)))
             log_activity('reminder','note_terms_omitted','completed',invoice_id=r['id'],invoice_no=r['invoice_no'],omitted=len(reminder_note_omitted(raw_note)))
@@ -7865,7 +7927,11 @@ class ReminderApp(tk.Tk):
         if level=='P2':hist.append([Paragraph(_('Påminnelse 2 (denna)'),styles['SmallText']),Paragraph(today.isoformat(),styles['SmallText']),Paragraph('—',styles['RightSmall'])])
         ht=Table(hist,colWidths=[78*mm,54*mm,34*mm]);ht.setStyle(TableStyle([('GRID',(0,0),(-1,-1),.35,colors.HexColor('#aaaaaa')),('BACKGROUND',(0,0),(-1,0),colors.HexColor('#f1f1f1')),('VALIGN',(0,0),(-1,-1),'TOP'),('TOPPADDING',(0,0),(-1,-1),3),('BOTTOMPADDING',(0,0),(-1,-1),2)]));story += [ht,Spacer(1,3*mm)]
         if fee>0:
-            story.append(Paragraph(_('Ovanstående påminnelser har skickats för fakturan. Avgiften debiteras en gång per fordran och ingår i beloppet ovan.'),styles['SmallText']))
+            if fee_model==FEE_MODEL_PER_REMINDER:
+                history_note=_('Ovanstående påminnelser har skickats för fakturan. Avgift per påminnelse enligt avtal ingår i beloppet ovan.')
+            else:
+                history_note=_('Ovanstående påminnelser har skickats för fakturan. Avgiften debiteras en gång per fordran och ingår i beloppet ovan.')
+            story.append(Paragraph(history_note,styles['SmallText']))
             story.append(Paragraph(escape(_(legal_basis_key(customer_type,fee,fee_model))),styles['SmallText']))
         else:
             story.append(Paragraph(_('Ingen avgift debiteras för den här fakturan.'),styles['SmallText']))
@@ -7877,7 +7943,10 @@ class ReminderApp(tk.Tk):
         payment_text=f"<b>{_('Betalning')}</b><br/>Bankgiro: 5660-4200 · Swish: 123 188 42 87<br/>{_('Betalningsmottagare')}: Tadega AB. {_('Ange fakturanumret vid betalning.')}<br/>IBAN: SE26 6000 0000 0005 3862 3322 · BIC: HANDSESS"
         story.append(Paragraph(payment_text,styles['SmallText']))
         if fee>0:
-            terms=_('Varan förblir vår egendom tills full betalning erlagts. Eventuella anmärkningar på fakturan ska göras inom {days} dagar. {label}: {fee}, högst en gång per fordran. Vid beställning av specialdelar lämnas ingen returrätt.',days=escape(str(effective_terms.get('objection_days') or '')),label=escape(fee_label),fee=money(fee,currency))
+            terms_key=('Varan förblir vår egendom tills full betalning erlagts. Eventuella anmärkningar på fakturan ska göras inom {days} dagar. {label}: {fee}. Vid beställning av specialdelar lämnas ingen returrätt.'
+                       if fee_model==FEE_MODEL_PER_REMINDER else
+                       'Varan förblir vår egendom tills full betalning erlagts. Eventuella anmärkningar på fakturan ska göras inom {days} dagar. {label}: {fee}, högst en gång per fordran. Vid beställning av specialdelar lämnas ingen returrätt.')
+            terms=_(terms_key,days=escape(str(effective_terms.get('objection_days') or '')),label=escape(fee_label),fee=money(fee,currency))
         else:
             terms=_('Varan förblir vår egendom tills full betalning erlagts. Eventuella anmärkningar på fakturan ska göras inom {days} dagar. Ingen påminnelseavgift debiteras. Vid beställning av specialdelar lämnas ingen returrätt.',days=escape(str(effective_terms.get('objection_days') or '')))
         story += [Spacer(1,2*mm),HRFlowable(width='100%',thickness=.4,color=colors.HexColor('#999999')),Spacer(1,2*mm),Paragraph(terms,styles['SmallText'])]

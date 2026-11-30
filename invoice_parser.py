@@ -614,25 +614,66 @@ def clean_invoice_note(text, max_lines=8):
     return re.sub(r'\s+', ' ', ' '.join(parts)).strip()[:300].strip()
 
 
-def _description_from_lines(lines):
+REMINDER_SUBJECT_FOOTER = re.compile(
+    r'\b(?:EO\s+Enligt\s+Ovan|Tot(?:alt)?(?=\s|$)|'
+    r'Betalning(?:en)?\s+(?:sker|till)|Swish|Ange\s+faktura\S*|'
+    r'Varan\s+f[öo]rblir|Eventuella\s+anm[äa]rkningar|'
+    r'Bankgiro|Plusgiro|IBAN|Payment\s+(?:to|details)|Please\s+quote)\b', re.I,
+)
+
+
+def clean_reminder_subject(text):
+    """Keep at most two actual description lines, never footer/payment prose."""
+    lines = []
+    for raw in str(text or '').splitlines():
+        footer = REMINDER_SUBJECT_FOOTER.search(raw)
+        prefix = raw[:footer.start()] if footer else raw
+        if prefix.strip():
+            lines.append(prefix)
+        if footer:
+            break
+    return clean_invoice_note('\n'.join(lines), max_lines=2)
+
+
+def extract_reminder_subject(text):
+    """Read the first two description lines from original extracted PDF text.
+
+    Do not take the first two lines of the whole document (usually its header).
+    Normal invoice-note parsing remains unchanged for import and verification.
+    """
+    lines = []
+    for raw in str(text or '').splitlines():
+        footer = REMINDER_SUBJECT_FOOTER.search(raw)
+        # Keep later document lines for finding the description header. Each
+        # footer still forms a stop boundary when the note extractor reaches it.
+        if footer:
+            prefix = raw[:footer.start()]
+            if prefix.strip():lines.append(prefix)
+            lines.append('Betalningsvillkor')
+        else:
+            lines.append(raw)
+    return _description_from_lines(lines, max_lines=2)
+
+
+def _description_from_lines(lines, max_lines=8):
     """Prefer explicit Avser/fakturatext, then use conservative table extraction."""
     for index, line in enumerate(lines):
         match = NOTE_PRIMARY_LABEL_PATTERN.match(line)
         if match:
-            note = clean_invoice_note('\n'.join([match.group(1)] + lines[index + 1:index + 10]))
+            note = clean_invoice_note('\n'.join([match.group(1)] + lines[index + 1:index + 10]), max_lines=max_lines)
             if note:
                 return note
 
     for index, line in enumerate(lines):
         if NOTE_TABLE_HEADER_PATTERN.search(line):
-            note = clean_invoice_note('\n'.join(lines[index + 1:index + 32]))
+            note = clean_invoice_note('\n'.join(lines[index + 1:index + 32]), max_lines=max_lines)
             if note:
                 return note
 
     for index, line in enumerate(lines):
         match = NOTE_GENERIC_LABEL_PATTERN.match(line)
         if match:
-            note = clean_invoice_note('\n'.join([match.group(1)] + lines[index + 1:index + 12]))
+            note = clean_invoice_note('\n'.join([match.group(1)] + lines[index + 1:index + 12]), max_lines=max_lines)
             if note:
                 return note
     return ''
