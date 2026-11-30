@@ -66,6 +66,9 @@ def replace_block(body: str, block: str) -> str:
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
 ### Nyheter i denna version
+- **Fungerande hantering av aktiva fel**: Rättat detaljvisning och markering av valda fel, skärmanpassade knappar och horisontell tabellrullning. Fel raderas inte på grund av ålder.
+- **Verifierad automatisk felåterhämtning för uppdateringshämtning**: Ett lyckat återförsök rensar bara tidigare märkta hämtningsfel för samma operation. Andra fel bevaras.
+- **Skarpare logotyp vid extrem DPI**: Nya 2048 px skärmoriginal från befintlig vektor används bara när 1024 px inte räcker. Redigerbara tryckvektorer finns kvar.
 - **Automatisk omstart även efter godkända tilläggsuppdateringar**: Väntar på öppna dialoger och bekräftad start av den nya processen. Ingen konsol visas.
 - **Tre aktiva loggar även vid storleksrotation**: Rotationer går direkt till datumarkiv efter att aktiva fel säkrats. Oförändrad samlad fellogg skrivs inte om i onödan.
 - **Kryssruta i Redigera kund**: Ikryssad Företagskund betyder företag, avmarkerad betyder privatperson. Valet sparas på kunden och förväljs för kommande fakturor och PDF-importer.

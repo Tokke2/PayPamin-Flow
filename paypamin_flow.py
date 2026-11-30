@@ -47,6 +47,9 @@ from fee_rules import (
 from console_free import configure_console_free_subprocesses, hide_own_console_window
 from error_log import (
     ERROR_LOG_NAME,
+    capture_error_retry,
+    recoverable_error_message,
+    resolve_verified_retry,
     list_unresolved_errors,
     refresh_error_log,
     resolve_errors,
@@ -3442,12 +3445,14 @@ class ReminderApp(tk.Tk):
                 ICON_DIR/'paypamin_flow_48.png',
             )
             if header_master.is_file():self._header_icon=load_photo(header_master,52)
-            # The 1024 px masters (light and dark wordmark) are downscaled cleanly.
-            logo_master=ICON_DIR/'paypamin_logo_1024.png'
-            logo_path=logo_master if logo_master.is_file() else ICON_DIR/'paypamin_logo.png'
+            # Keep the usual 1024 px master, using 2048 only where 400% DPI
+            # would otherwise enlarge the bitmap beyond its real resolution.
+            use_large_logo=getattr(self,'dpi_scale',1.0)*272>1024
+            logo_master=ICON_DIR/('paypamin_logo_2048.png' if use_large_logo else 'paypamin_logo_1024.png')
+            logo_path=next((path for path in (logo_master,ICON_DIR/'paypamin_logo_1024.png') if path.is_file()),ICON_DIR/'paypamin_logo.png')
             if logo_path.is_file():self._brand_logo_light=load_photo(logo_path,272)
-            dark_master=ICON_DIR/'paypamin_logo_dark_1024.png'
-            dark_path=dark_master if dark_master.is_file() else ICON_DIR/'paypamin_logo_dark.png'
+            dark_master=ICON_DIR/('paypamin_logo_dark_2048.png' if use_large_logo else 'paypamin_logo_dark_1024.png')
+            dark_path=next((path for path in (dark_master,ICON_DIR/'paypamin_logo_dark_1024.png') if path.is_file()),ICON_DIR/'paypamin_logo_dark.png')
             if dark_path.is_file():self._brand_logo_dark=load_photo(dark_path,272)
             select_logo=getattr(self,'_active_brand_logo',None)
             self._brand_logo=select_logo() if callable(select_logo) else self._brand_logo_light
@@ -4056,8 +4061,19 @@ class ReminderApp(tk.Tk):
         self._update_check_running=True;self._set_update_check_busy(True)
         result_queue=queue.Queue()
         def check():
+            retry_snapshot=None
+            try:retry_snapshot=capture_error_retry(LOG_DIR,'update.fetch_latest_release')
+            except Exception:logger.exception('Could not capture update-fetch recovery snapshot')
             try:
                 release=fetch_latest_release()
+                # A fetched release proves only that this fetch recovered, not
+                # that installation, content comparison or other faults healed.
+                if retry_snapshot is not None:
+                    try:
+                        recovered=resolve_verified_retry(LOG_DIR,retry_snapshot)
+                        if recovered.resolved_count:
+                            logger.info('Verified update-fetch retry resolved %d earlier incident(s)',recovered.resolved_count)
+                    except Exception:logger.exception('Could not archive verified update-fetch recovery')
                 # The version is compared first; for the same version the files
                 # in the release are compared with the installed ones, so a
                 # rebuilt 0.6.0 is still offered.
@@ -4079,7 +4095,7 @@ class ReminderApp(tk.Tk):
         self._update_check_running=False;self._set_update_check_busy(False)
         if status=='error':
             log_activity('update','check_finished','error',level=logging.WARNING,manual=manual,error=str(payload))
-            logger.warning('GitHub update check failed: %s',payload)
+            logger.error('%s',recoverable_error_message('update.fetch_latest_release',str(payload)))
             if manual:
                 details=str(payload) if isinstance(payload,UpdateCheckError) else _('Ett oväntat fel uppstod vid uppdateringskontrollen.')
                 messagebox.showwarning(_('Kunde inte söka efter uppdateringar'),details,parent=self)
@@ -5594,7 +5610,8 @@ class ReminderApp(tk.Tk):
             except tk.TclError:report_fault()
         w=self._new_toplevel(_('Hantera aktiva fel'))
         self._error_manager_window=w
-        w.minsize(self._px(720),self._px(460))
+        area_left,area_top,area_width,area_height=monitor_work_area(w)
+        w.minsize(min(self._px(540),max(240,area_width-48)),min(self._px(380),max(200,area_height-80)))
         def close():
             self._error_manager_window=None
             w.destroy()
@@ -5603,9 +5620,9 @@ class ReminderApp(tk.Tk):
         ttk.Label(form,text=_('Aktiva olösta fel'),style='Title.TLabel').pack(anchor='w')
         summary_var=tk.StringVar(value='')
         ttk.Label(form,textvariable=summary_var,style='Sub.TLabel').pack(anchor='w',pady=(4,10))
-        columns=('timestamp','level','source','summary')
-        labels={'timestamp':_('Tidpunkt'),'level':_('Nivå'),'source':_('Källa'),'summary':_('Sammanfattning')}
-        widths={'timestamp':155,'level':90,'source':115,'summary':420}
+        columns=('timestamp','source','summary')
+        labels={'timestamp':_('Tidpunkt'),'source':_('Källa'),'summary':_('Sammanfattning')}
+        widths={'timestamp':155,'source':115,'summary':420}
         tree_wrap=ttk.Frame(form);tree_wrap.pack(fill='both',expand=True)
         tree=ttk.Treeview(tree_wrap,columns=columns,show='headings',selectmode='extended',height=10)
         for col in columns:
@@ -5613,16 +5630,19 @@ class ReminderApp(tk.Tk):
             tree.column(col,width=self._px(widths[col]),anchor='w',stretch=col=='summary')
         enable_treeview_features(tree,columns,labels,initial_sort='timestamp',initial_reverse=True)
         ysb=ttk.Scrollbar(tree_wrap,orient='vertical',command=tree.yview)
-        tree.configure(yscrollcommand=ysb.set)
-        tree.pack(side='left',fill='both',expand=True);ysb.pack(side='right',fill='y')
-        detail_box=tk.Text(form,height=7,wrap='word',state='disabled')
+        xsb=ttk.Scrollbar(tree_wrap,orient='horizontal',command=tree.xview)
+        tree.configure(yscrollcommand=ysb.set,xscrollcommand=xsb.set)
+        tree_wrap.rowconfigure(0,weight=1);tree_wrap.columnconfigure(0,weight=1)
+        tree.grid(row=0,column=0,sticky='nsew');ysb.grid(row=0,column=1,sticky='ns')
+        xsb.grid(row=1,column=0,sticky='ew')
+        detail_box=tk.Text(form,height=5,wrap='word',state='disabled')
         detail_box.pack(fill='x',pady=(10,8))
         apply_widget_contrast(w,getattr(self,'_high_contrast',False),getattr(self,'_theme','light'))
         item_map={}
         def show_selected_detail(_event=None):
             sel=tree.selection()
             item=item_map.get(sel[0]) if sel else None
-            text=item.body if item is not None else ''
+            text=item.text if item is not None else ''
             detail_box.configure(state='normal')
             detail_box.delete('1.0','end')
             if text:detail_box.insert('1.0',text)
@@ -5635,8 +5655,8 @@ class ReminderApp(tk.Tk):
             for idx,entry in enumerate(fresh):
                 iid=f'err-{idx}'
                 item_map[iid]=entry
-                tree.insert('','end',iid=iid,values=(entry.timestamp,entry.level,entry.source,entry.summary))
-            summary_var.set(_('{count} olösta fel i den aktiva felloggen. Äldre än 30 dagar rensas automatiskt.',count=len(fresh)))
+                tree.insert('','end',iid=iid,values=(entry.timestamp.astimezone().strftime('%Y-%m-%d %H:%M:%S') if entry.timestamp else _('Okänd tid'),entry.source,entry.summary))
+            summary_var.set(_('{count} olösta fel. Fel tas inte bort enbart på grund av ålder.',count=len(fresh)))
             if fresh:
                 first=tree.get_children()[0]
                 tree.selection_set(first);tree.focus(first)
@@ -5644,7 +5664,7 @@ class ReminderApp(tk.Tk):
             return fresh
         def resolve_selected():
             sel=tree.selection()
-            hashes=[item_map[iid].entry_hash for iid in sel if iid in item_map]
+            hashes=[item_map[iid].fingerprint for iid in sel if iid in item_map]
             if not hashes:
                 messagebox.showinfo(APP_NAME,_('Markera ett eller flera fel i listan först.'),parent=w)
                 return
@@ -5664,11 +5684,18 @@ class ReminderApp(tk.Tk):
             messagebox.showinfo(APP_NAME,_('Felloggen markerades som åtgärdad. {count} fel sparades i loggarkivet.',count=res.resolved_count),parent=w)
             close()
         buttons=ttk.Frame(form);buttons.pack(fill='x',pady=(6,0))
-        ttk.Button(buttons,text=_('Markera valda som åtgärdade'),command=resolve_selected,style='Accent.TButton').pack(side='left')
-        ttk.Button(buttons,text=_('Markera alla som åtgärdade'),command=resolve_all).pack(side='left',padx=(8,0))
-        ttk.Button(buttons,text=_('Visa samlad fellogg'),command=self.open_log).pack(side='left',padx=(8,0))
-        ttk.Button(buttons,text=_('Stäng'),command=close).pack(side='right')
+        actions=ResponsiveGrid(buttons,min_cell_width=self._px(280),max_columns=4,gap=self._px(8))
+        for label,command,style in (
+            ('Markera valda som åtgärdade',resolve_selected,'Accent.TButton'),
+            ('Markera alla som åtgärdade',resolve_all,'TButton'),
+            ('Visa samlad fellogg',self.open_log,'TButton'),
+            ('Stäng',close,'TButton'),
+        ):
+            actions.add_cell(ttk.Button(buttons,text=_(label),command=command,style=style))
+        buttons.bind('<Configure>',lambda event:actions.apply(event.width),add='+')
+        actions.apply(dialog_available_width(w))
         reload_items()
+        fit_window_to_screen(w)
         return w
 
     def open_technical_log(self):

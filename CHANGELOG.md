@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.12
+
+- Fixed the active-error dialog's model-field mismatch: real error text and fingerprints now populate the detail view and selected-error resolution. Removed the nonexistent severity field and misleading age-based deletion claim. Screen-bounded minimum sizing, reflowing action buttons and horizontal table scrolling keep controls reachable on narrower screens.
+- Added scoped verified recovery for tagged update-fetch failures. Only incidents captured before a real successful fetch are archived/resolved; newer incidents, content-comparison/install failures, and untagged legacy errors remain active. Failure to maintain diagnostics does not block a successful update check. No new log files or database schema changes.
+- Added 2048 px light/dark logo rasters rebuilt from existing editable vector masters, selected only when the display requires more than 1024 physical pixels. Normal-DPI loading and the existing product identity/print vectors are unchanged.
+
 ## 0.7.11
 
 - User-approved Python add-on upgrades now restart automatically, console-free, using the existing PID/token readiness handshake. Restart waits for open dialogs and active work; the old app remains open on failure. Add-on upgrades do not promise pip rollback.

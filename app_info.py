@@ -6,7 +6,7 @@ from pathlib import PurePosixPath
 APP_NAME = "PayPamin Flow"
 APP_SLUG = "paypamin-flow"
 APP_ID = "se.paypamin.flow"
-APP_VERSION = "0.7.11"
+APP_VERSION = "0.7.12"
 APP_AUTHOR = "Rickard Längkvist"
 COPYRIGHT_YEAR = "2026"
 APP_COPYRIGHT = f"Copyright © {COPYRIGHT_YEAR} {APP_AUTHOR}"
@@ -87,9 +87,11 @@ PYTHON_PACKAGE_REQUIRED_FILES = (
     "assets/paypamin_flow_512.png",
     "assets/paypamin_logo.png",
     "assets/paypamin_logo_1024.png",
+    "assets/paypamin_logo_2048.png",
     "assets/paypamin_logo.svg",
     "assets/paypamin_logo_dark.png",
     "assets/paypamin_logo_dark_1024.png",
+    "assets/paypamin_logo_dark_2048.png",
     "assets/paypamin_logo_dark.svg",
     "assets/paypamin_flow_small.svg",
     "assets/paypamin_flow_tiny.svg",

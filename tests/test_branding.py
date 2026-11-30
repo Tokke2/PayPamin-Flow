@@ -65,7 +65,7 @@ class BrandingTests(unittest.TestCase):
         from PIL import Image
 
         icons = sorted(ASSETS.rglob("*.png"))
-        self.assertEqual(len(icons), 12 + len(ICON_NAMES) * 4)
+        self.assertEqual(len(icons), 14 + len(ICON_NAMES) * 4)
         for path in icons:
             with self.subTest(icon=path.relative_to(ASSETS)), Image.open(path) as icon:
                 self.assertEqual(icon.info.get("Title"), APP_NAME)
@@ -359,6 +359,25 @@ class WindowIconTests(unittest.TestCase):
         self.assertEqual(len(fake._window_icons), 5)
         self.assertIsNotNone(fake._brand_logo)
         self.assertEqual(fake._action_icons, {})
+
+    def test_extreme_dpi_uses_larger_vector_derived_logo_only_when_needed(self):
+        for scale, size in ((1.0, 1024), (2.0, 1024), (4.0, 2048)):
+            with self.subTest(dpi_scale=scale):
+                fake = SimpleNamespace(
+                    dpi_scale=scale, _configure_macos_dock_icon=Mock(),
+                    _scaled_photo=Mock(return_value=Mock()), iconphoto=Mock(),
+                )
+                with patch.object(self.app.sys, "platform", "linux"), patch.object(
+                    self.app, "ICON_DIR", ASSETS,
+                ), patch.object(self.app.tk, "PhotoImage", create=True):
+                    self.app.ReminderApp._configure_icons(fake)
+                self.assertIn(call(ASSETS / f"paypamin_logo_{size}.png", 272), fake._scaled_photo.call_args_list)
+                self.assertIn(call(ASSETS / f"paypamin_logo_dark_{size}.png", 272), fake._scaled_photo.call_args_list)
+        from PIL import Image
+        for name in ("paypamin_logo_2048.png", "paypamin_logo_dark_2048.png"):
+            with Image.open(ASSETS / name) as image:
+                self.assertEqual(image.width, 2048)
+                self.assertEqual(image.mode, "RGBA")
 
     def test_action_icons_are_cached_with_light_variant(self):
         fake = SimpleNamespace(_action_icons={})

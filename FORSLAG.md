@@ -2,7 +2,37 @@
 
 > Förslagen är kandidater utifrån praktiska användarbehov, inte verifierade påståenden om konkurrenter eller uppmätt efterfrågan. Listorna har skrivits direkt i chatten. Presenterade förslag sparas här som spärrlista för kommande 10-/25-förslagslistor.
 
-## Senast presenterat i chatten (25 st — v0.7.11-arbetet)
+## Senast presenterat i chatten (25 st — v0.7.12-arbetet)
+
+1. **Preskriptionsbevakning med granskningskrav** — samla relevanta datum och underlag, men kräv juridisk bedömning innan appen drar slutsatser om preskription.
+2. **Konkurs- och rekonstruktionsspärr** — pausa vanliga kravåtgärder när användaren registrerat ett sådant förfarande.
+3. **Skyddade personuppgifter** — ett särskilt ärendeläge som begränsar vilka adressuppgifter som får visas och exporteras.
+4. **Strukturerad e-fakturaimport** — läs exempelvis UBL/Peppol-underlag med fältvalidering i stället för OCR när formatet finns.
+5. **Lokal import av EML-filer** — plocka ut fakturabilagor och bevara kopplingen till ursprungsmeddelandet utan åtkomst till hela brevlådan.
+6. **Dela PDF med flera fakturor** — föreslå dokumentgränser och låt användaren godkänna varje faktura före import.
+7. **Observationskonto för okända inbetalningar** — parkera betalningar som ännu inte kan kopplas säkert till ett ärende.
+8. **Fördela klumpsummebetalning** — avräkna en betalning mot flera fakturor med en tydlig fördelningskontroll.
+9. **Avdrag för bankavgifter** — skilj mottaget nettobelopp från bankens avgift och dokumentera hur differensen hanterats.
+10. **Dokumenterad kvittning** — koppla ömsesidiga fordringar till en godkänd kvittningsöverenskommelse utan att bokföra en fiktiv betalning.
+11. **Avtalad kassarabatt** — kontrollera rabattvillkor och betalningsdag innan ett lägre inbetalt belopp accepteras som slutbetalning.
+12. **Spårbar kundförlusthantering** — skilj avskriven fordran från betald faktura, med beslut och underlag.
+13. **Lösenordsskyddade PDF-original** — öppna godkända krypterade dokument med tillfälligt lösenord utan att spara lösenordet.
+14. **Returnerad fysisk post** — registrera returorsak och stoppa nya brev till samma adress tills den granskats.
+15. **Sökbar offlinehjälp** — hitta instruktioner och felsökningssteg direkt i appen utan nätanslutning.
+16. **Tillgänglighetsmärkta PDF-utskick** — skapa brev med läsordning och struktur som kan valideras för skärmläsare.
+17. **Uttryckligt nätverksspärrat läge** — blockera appens nätverksanrop och visa vilka funktioner som då väntar.
+18. **Hänsyn till datatrafik med kostnad** — skjut upp uppdateringsnedladdningar på användarmarkerad dyr anslutning utan att dölja att uppdatering finns.
+19. **Återför en hel importomgång** — visa och återför en felaktig batch utan att röra senare manuella ändringar eller skickade påminnelser.
+20. **Låst avstämningsperiod** — varna före ändringar i redan avstämd betalningshistorik och dokumentera godkända korrigeringar.
+21. **Kvitterad ärendeöverlämning** — håll reda på om ett externt ombud accepterat eller returnerat ett överlämnat ärende.
+22. **Avtalsstyrda delbeloppsförfall** — hantera olika ursprungliga förfallodagar för delleveranser utan att skapa en efterhandsbetalplan.
+23. **Kontroll av fakturaradernas matematik** — flagga när antal gånger à-pris minus radrabatt inte stämmer med radsumman.
+24. **Överlappande debiteringsperioder** — varna när samma tjänst verkar fakturerad för överlappande perioder, med manuell bedömning.
+25. **Luckor i fakturanummerserier** — visa möjliga saknade underlag för vald leverantör och period utan att skapa fakturor automatiskt.
+
+---
+
+## Tidigare presenterad lista (25 st — v0.7.11-arbetet)
 
 1. **Styrd gallring av personuppgifter** — förhandsgranska vilka kunduppgifter som kan avidentifieras utan att röra material som behöver bevaras.
 2. **Bevarandespärr per ärende** — undanta uttryckligen markerat underlag från planerad gallring och dokumentera orsaken.

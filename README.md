@@ -559,4 +559,24 @@ har säkrats i `errors.log`. Därmed ligger bara `app.log`, `activity.log` och
 Oförändrad fellogg skrivs inte om vid varje underhållskontroll. Sjudagarsgallring
 och manuell markering av åtgärdade fel finns kvar. En lyckad omstart eller en
 uppdatering räcker **inte** som bevis för att andra fel är åtgärdade; generell
-automatisk friskförklaring av godtyckliga loggfel är inte implementerad.
+automatisk friskförklaring av godtyckliga loggfel är inte implementerad. Se nedan
+för den avgränsade, verifierade återhämtningen i 0.7.12.
+
+
+### Verifierad felåterhämtning och skärpa i 0.7.12
+
+- **Hjälp → Hantera aktiva fel** visar nu felens verkliga text och kan markera
+  valda fel med rätt fingeravtryck. Tidigare använde dialogen fält som saknades
+  i modellen. Knapparna radbryts vid smalare fönster, tabellen kan rullas i sidled
+  och minsta fönsterstorlek begränsas av skärmens arbetsyta.
+- **Automatisk felrensning är verifierad och avgränsad.** Ett misslyckat försök
+  att hämta senaste release loggas som ett märkt fel. Före ett nytt försök tas en
+  ögonblicksbild av just dessa fel; först efter en faktiskt lyckad hämtning
+  arkiveras de och försvinner ur den aktiva felloggen. Senare och orelaterade fel
+  ligger kvar, även fel i innehållsjämförelse eller installation. Äldre omärkta
+  fel bedöms fortfarande manuellt. En omstart är aldrig ensam bevis för rättning.
+  Tekniska källoggar ändras inte och sjudagarsgallringen för arkiv är oförändrad.
+- **Extrem DPI:** när logotypen behöver mer än 1024 fysiska bildpunkters bredd
+  väljs ett nytt 2048 px original, genererat från samma redigerbara SVG som förut.
+  På vanliga skärmar laddas fortfarande 1024 px. Det är en upplösningsförbättring,
+  inte en ny grafisk identitet eller ett byte av alla ikoner.

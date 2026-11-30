@@ -881,6 +881,8 @@ _ENGLISH = {
     "Flytta kolumn höger": "Move column right",
     "Återställ kolumnordning": "Reset column order",
     "Hantera aktiva fel…": "Manage active errors…",
+    "Okänd tid": "Unknown time",
+    "{count} olösta fel. Fel tas inte bort enbart på grund av ålder.": "{count} unresolved errors. Errors are not removed solely because of their age.",
     "Hantera aktiva fel": "Manage active errors",
     "Aktiva olösta fel": "Active unresolved errors",
     "Tidpunkt": "Timestamp",

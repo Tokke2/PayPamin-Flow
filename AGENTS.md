@@ -57,6 +57,7 @@ Detta dokument samlar **alla hårda regler och arkitekturkrav** anpassade specif
   2. `activity.log` — strukturerade spårbara användar- och systemhändelser.
   3. `errors.log` — aktiv, samlad fellogg över alla oåtgärdade fel från `app.log` och `activity.log`.
 - **Daglig arkivering & 7 dagars gallring**: Gårdagens roterade loggar flyttas automatiskt till `logs/arkiv/YYYY-MM-DD/` och arkiverade loggar raderas automatiskt efter **7 dagar** (`RETENTION_DAYS = 7` i `log_archive.py`).
+- **Avgränsad automatisk felåterhämtning**: Koppla bara uttryckligt märkta driftfel till ett verifierat lyckat återförsök för samma stabila operation. Ta en ögonblicksbild av felens fingeravtryck före försöket; senare eller orelaterade fel får inte rensas. Bevara historiken i källoggar och sjudagarsarkiv. Automatisk friskförklaring får inte baseras på knapptext, godtycklig fritext eller enbart omstart.
 - **Ingen gissad felrättning**: Ett fel får inte rensas bara för att tiden gått, appen startats om eller en ny version installerats. Kräv användarens markering eller ett uttryckligt verifierat lyckat återförsök. Därefter ska samlingsloggen uppdateras automatiskt. Gallring av sjudagarsarkiv får aldrig radera aktiva oåtgärdade fel.
 - **Åtgärdade fel tas bort från aktiv fellogg**: När ett eller samtliga fel markeras som åtgärdade (`resolve_errors` / `resolve_selected_errors` i `error_log.py`) arkiveras de under `logs/arkiv/resolved/YYYY-MM-DD/` och tas bort från den aktiva `errors.log` utan att ändra historiken i `app.log`.
 

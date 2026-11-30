@@ -445,6 +445,11 @@ def main(output_dir: Path | None = None):
     icons[256].save(target / "paypamin_flow.png", pnginfo=data, optimize=True)
 
     # Light-surface and dark-surface horizontal lockups for HiDPI headers and dialogs.
+    # 272 design px at 400% needs more than the existing 1024 px master.
+    for dark, suffix in ((False, ""), (True, "_dark")):
+        create_horizontal_logo(2048, dark=dark).save(
+            target / f"paypamin_logo{suffix}_2048.png", pnginfo=data, optimize=True,
+        )
     create_horizontal_logo(1024, dark=False).save(
         target / "paypamin_logo_1024.png", pnginfo=data, optimize=True,
     )

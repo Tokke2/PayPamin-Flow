@@ -75,6 +75,47 @@ class ActiveErrorItem:
     text: str
 
 
+@dataclass(frozen=True)
+class ErrorRetrySnapshot:
+    """Only the matching incidents that existed before a real retry began."""
+    fingerprints: tuple[str, ...]
+
+
+def recoverable_error_message(operation: str, message: str) -> str:
+    """Tag an explicitly recoverable operation without exposing its scope key."""
+    if not isinstance(operation, str) or not operation.strip():
+        raise ValueError("A stable, non-empty operation key is required")
+    key = hashlib.sha256(operation.encode("utf-8")).hexdigest()
+    return f"Recoverable operation failed [recovery:{key}]: {message}"
+
+
+@_serialized
+def capture_error_retry(log_dir: str | Path, operation: str) -> ErrorRetrySnapshot:
+    """Capture tagged incidents before retrying, even after restart/rotation.
+
+    Unstructured errors and tags appearing only inside tracebacks/messages do
+    not qualify. Callers must verify real success before resolving this snapshot.
+    """
+    prefix = recoverable_error_message(operation, "")
+    log_dir = Path(log_dir)
+    matches = []
+    for item in list_unresolved_errors(log_dir):
+        first_line = item.text.splitlines()[0]
+        record = _APP_RECORD.match(first_line)
+        if record and record.group("level") in {"ERROR", "CRITICAL"}:
+            if first_line[record.end():].startswith(prefix):
+                matches.append(item.fingerprint)
+    return ErrorRetrySnapshot(tuple(matches))
+
+
+@_serialized
+def resolve_verified_retry(log_dir: str | Path, snapshot: ErrorRetrySnapshot) -> ErrorResolutionReport:
+    """Archive captured incidents only; call exclusively after verified success."""
+    if not isinstance(snapshot, ErrorRetrySnapshot):
+        raise TypeError("Expected an ErrorRetrySnapshot captured before retry")
+    return resolve_selected_errors(log_dir, snapshot.fingerprints)
+
+
 def _timestamp(value: str) -> datetime | None:
     try:
         if "," in value and "T" not in value:
