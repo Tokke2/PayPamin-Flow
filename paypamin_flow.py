@@ -4,7 +4,7 @@
 Kräver Python 3.10+. PDF-textavläsning: pip install pymupdf.
 OCR för skannade PDF: se README.
 
-Copyright © 2026 Rickard Längkvist. Skapare: Rickard Längkvist.
+Copyright © 2026 PayPamin Flow. Skapare: PayPamin Flow.
 """
 from __future__ import annotations
 import math
@@ -735,29 +735,8 @@ def init_db():
         defaults={'p1_days':'5','p2_days':'5','p3_days':'5','fee_agreement':'','objection_days':'5','payment_deadline_days':'5','autostart':'1','learning_enabled':'1','update_auto':'1','auto_import':'1','tray_hint_shown':'0','cache_auto':'1','cache_last_cleanup':'','ledger_friday_reminder':'1','ledger_last_friday_prompt':'','ledger_last_list_date':'','language':'sv',FONT_SCALE_SETTING:'1.0','fee_model':DEFAULT_FEE_MODEL,'invoice_column_order':''}
         for k,v in defaults.items():
             db.execute('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)',(k,v))
-        # Adopt the requested 60/450 policy once, including existing installs.
-        # Never rewrite invoices, payments or historical P1/P2 snapshots.
-        if db.execute("SELECT 1 FROM settings WHERE key='payment_terms_60_450_23'").fetchone() is None:
-            db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('fee_model',?)",(FEE_MODEL_STATUTORY,))
-            db.execute("INSERT INTO settings(key,value) VALUES('payment_terms_60_450_23','1')")
-            logger.info('Activated statutory payment terms: private=60 SEK business=450 SEK annual contractual interest=23 percent (text only)')
-        # Remove only these obsolete keys; nothing else in the database is
-        # touched. They were editable amounts or a rate, and keeping them would
-        # let a stale 150 kr or 23 % travel on in journal exports as if it still
-        # meant something.
-        for obsolete in ('fee','compensation','fee_locked','interest'):
-            row=db.execute('SELECT value FROM settings WHERE key=?',(obsolete,)).fetchone()
-            if row is not None:
-                db.execute('DELETE FROM settings WHERE key=?',(obsolete,))
-                logger.info('Removed obsolete setting %s=%s; the fee amounts are fixed by law',obsolete,row['value'])
-        # The global export logo is gone. A logo is now chosen in the dialogue
-        # that creates the reminder and stored with that invoice instead, so an
-        # old default can never quietly brand a new document.
-        for obsolete in ('logo_file','logo_path'):
-            row=db.execute('SELECT value FROM settings WHERE key=?',(obsolete,)).fetchone()
-            if row is not None:
-                db.execute('DELETE FROM settings WHERE key=?',(obsolete,))
-                logger.info('Removed obsolete setting %s=%s; the logo is chosen when a reminder is created',obsolete,row['value'])
+        # Defaults are only for absent keys. Never migrate away a locally saved
+        # model, rate, logo path or other user setting during an app update.
 
 
 def setting(key):
@@ -1897,6 +1876,8 @@ def current_reminder_terms(fee,customer_type=CUSTOMER_PRIVATE,currency='SEK',agr
         'payment_deadline_days':str(setting('payment_deadline_days') or ''),
         'bankday_deadlines':True,
         'deadline_day_count':'banking',
+        'sender_name':setting('sender_name'),
+        'payment_details':setting('payment_details'),
     }
 
 
@@ -1970,7 +1951,10 @@ def money(x,currency='SEK'):
     return format_money(x,currency)
 
 
-REMINDER_BCC = 'rl@tadega.com'
+REMINDER_BCC = ''  # No private recipient is distributed with the app.
+
+def reminder_bcc():
+    return normalize_email_addresses(setting('reminder_bcc') or REMINDER_BCC)
 
 
 # The support dialogue tells the same story as the support page: what a gift
@@ -2227,7 +2211,7 @@ def build_reminder_email_content(row,level,recipients):
                 invoice_no=invoice_no,due_date=email_row['due_date'],remaining=values['remaining'],
                 fee_text=values['fee_text'],total=values['total'],deadline=deadline,fee_policy=fee_policy,
             )
-    return {'recipients':addresses,'bcc':REMINDER_BCC,'subject':subject,'body':body}
+    return {'recipients':addresses,'bcc':reminder_bcc(),'subject':subject,'body':body}
 
 
 def window_work_area_height(window):
@@ -2252,7 +2236,7 @@ def build_reminder_mailto(row,level,recipients,content=None):
     """Encode previewed content without allowing recipients or BCC to be changed."""
     content=content or build_reminder_email_content(row,level,recipients)
     addresses=content['recipients']
-    query=urlencode({'bcc':REMINDER_BCC,'subject':content['subject'],'body':content['body']},quote_via=quote)
+    query=urlencode({'bcc':reminder_bcc(),'subject':content['subject'],'body':content['body']},quote_via=quote)
     return 'mailto:'+quote(','.join(addresses),safe='@,+._-')+'?'+query
 
 
@@ -7412,7 +7396,7 @@ class ReminderApp(tk.Tk):
         ttk.Label(
             form,text=_('Mottagare: {recipients}',recipients=', '.join(content['recipients'])),wraplength=680,
         ).pack(anchor='w',pady=(0,6))
-        ttk.Label(form,text=_('Dold kopia (BCC): {email}',email=REMINDER_BCC)).pack(anchor='w',pady=(0,6))
+        ttk.Label(form,text=_('Dold kopia (BCC): {email}',email=content.get('bcc',''))).pack(anchor='w',pady=(0,6))
         ttk.Label(form,text=pdf_label,wraplength=680).pack(anchor='w',pady=(0,12))
         ttk.Label(form,text=_('Ämne')).pack(anchor='w')
         subject_var=tk.StringVar(value=content['subject'])
@@ -7648,6 +7632,8 @@ class ReminderApp(tk.Tk):
                     previous=money(breakdown['previous'],r['currency']),current=money(breakdown['current'],r['currency']),
                     total=money(breakdown['total'],r['currency']))
             confirmation+='\n'+deadline_line
+            if not setting('payment_details'):
+                confirmation+='\n\n'+_('Betalningsuppgifter saknas i Inställningar. Kontrollera avsändare och betalningsuppgifter innan du skickar PDF:en.')
             confirmation+='\n\n'+_(INTEREST_CONFIRMATION)
             if doc_language!=get_language():
                 doc_lang_label=SUPPORTED_LANGUAGES.get(doc_language,doc_language)
@@ -7942,9 +7928,11 @@ class ReminderApp(tk.Tk):
         # A short personal line from the sender. A light left border marks it as
         # a note without turning it into a warning.
         styles.add(ParagraphStyle(name='MessageText',parent=styles['SmallText'],fontName='Helvetica-Oblique',fontSize=9.4,leading=13,borderColor=colors.HexColor('#0B2447'),borderWidth=.6,borderPadding=8,spaceBefore=7,spaceAfter=9))
-        doc=SimpleDocTemplate(str(path),pagesize=A4,rightMargin=22*mm,leftMargin=22*mm,topMargin=18*mm,bottomMargin=18*mm,title=_('Betalningspåminnelse {level} {invoice_no}',level=level,invoice_no=r['invoice_no']),author='Tadega AB',creator=f'{APP_NAME} – {APP_AUTHOR}')
+        sender=str(effective_terms.get('sender_name',setting('sender_name')) or '')
+        payment_details=str(effective_terms.get('payment_details',setting('payment_details')) or '')
+        doc=SimpleDocTemplate(str(path),pagesize=A4,rightMargin=22*mm,leftMargin=22*mm,topMargin=18*mm,bottomMargin=18*mm,title=_('Betalningspåminnelse {level} {invoice_no}',level=level,invoice_no=r['invoice_no']),author=sender,creator=f'{APP_NAME} – {APP_AUTHOR}')
         story=[]
-        brand=Paragraph('<font name="Times-BoldItalic" size="22">Tadega AB</font>',styles['BodyText'])
+        brand=Paragraph(escape(sender or APP_NAME),styles['BodyText'])
         logo_path=Path(logo_path) if logo_path else None
         if logo_path:
             drawing=load_svg_drawing(logo_path)
@@ -7962,7 +7950,7 @@ class ReminderApp(tk.Tk):
                     self.canv.restoreState()
             brand=LogoFlowable(drawing,70*mm,28*mm)
         n=1 if level=='P1' else 2
-        meta_lines=['Tadega AB',f"{_('Påminnelsedatum')}: {today.isoformat()}",_('Påminnelse nummer {number}',number=n),f"{_('Fakturanummer')}: {escape(str(r['invoice_no']))}",f"{_('Fakturadatum')}: {escape(str(r['invoice_date'] or ''))}",f"{_('Förfallodatum')}: {escape(str(r['due_date']))}",f"{_('Valuta')}: {currency}"]
+        meta_lines=[escape(sender),f"{_('Påminnelsedatum')}: {today.isoformat()}",_('Påminnelse nummer {number}',number=n),f"{_('Fakturanummer')}: {escape(str(r['invoice_no']))}",f"{_('Fakturadatum')}: {escape(str(r['invoice_date'] or ''))}",f"{_('Förfallodatum')}: {escape(str(r['due_date']))}",f"{_('Valuta')}: {currency}"]
         meta=Paragraph('<br/>'.join(meta_lines),styles['RightSmall'])
         hdr=Table([[brand,meta]],colWidths=[85*mm,81*mm]);hdr.setStyle(TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('LINEBELOW',(0,0),(-1,-1),.7,colors.HexColor('#777777')),('BOTTOMPADDING',(0,0),(-1,-1),9)]));story += [hdr,Spacer(1,9*mm)]
         story.append(Paragraph(f'<b>{escape(str(r["customer"]))}</b>',styles['SmallText']))
@@ -8012,7 +8000,8 @@ class ReminderApp(tk.Tk):
         if effective_terms.get('interest_rate') == LATE_PAYMENT_INTEREST:
             story.append(Paragraph(escape(_(INTEREST_PAYMENT_TERMS)),styles['SmallText']))
             story.append(Paragraph(escape(_(INTEREST_TERMS_NOTICE)),styles['SmallText']))
-        payment_text=f"<b>{_('Betalning')}</b><br/>Bankgiro: 5660-4200 · Swish: 123 188 42 87<br/>{_('Betalningsmottagare')}: Tadega AB. {_('Ange fakturanumret vid betalning.')}<br/>IBAN: SE26 6000 0000 0005 3862 3322 · BIC: HANDSESS"
+        payment_text=f"<b>{_('Betalning')}</b><br/>"+escape(payment_details).replace('\n','<br/>')
+        payment_text+='<br/>'+escape(_('Ange fakturanumret vid betalning.'))
         story.append(Paragraph(payment_text,styles['SmallText']))
         if fee>0:
             terms_key=('Varan förblir vår egendom tills full betalning erlagts. Eventuella anmärkningar på fakturan ska göras inom {days} dagar. {label}: {fee}. Vid beställning av specialdelar lämnas ingen returrätt.'
@@ -8189,6 +8178,9 @@ class ReminderApp(tk.Tk):
         entries={}
         for label,key in fields:
             entries[key]=cell(label,key)
+        for label,key in (('Avsändare','sender_name'),('Betalningsuppgifter','payment_details'),('Dold kopia (BCC)','reminder_bcc')):
+            entries[key]=cell(label,key)
+        hint('Avsändare, betalningsuppgifter och dold kopia sparas bara lokalt. Kontrollera dem innan en ny påminnelse skapas.')
         hint('Helger, svenska helgdagar och bankfria aftnar räknas inte. Startdagen räknas inte som en väntedag. Tidigare påminnelser behåller sin betalningsfrist.')
         # Two fixed models are selectable; neither amount can be typed. The
         # statutory model stays one click away so 4 § and 4 a § are never lost.
@@ -8313,10 +8305,14 @@ class ReminderApp(tk.Tk):
             except (ValueError,TypeError):
                 messagebox.showerror(_('Ogiltigt värde'),_('Ange positiva siffror i inställningarna.'),parent=w);return
             try:
+                normalize_email_addresses(entries['reminder_bcc'].get())
+            except ValueError as exc:
+                messagebox.showerror(_('Ogiltigt värde'),str(exc),parent=w);return
+            try:
                 set_autostart(autostart_var.get())
             except AutostartError as exc:
                 messagebox.showerror(_('Autostart kunde inte sparas'),_('{error}\n\nPlats: {location}',error=_(str(exc)),location=autostart_location()),parent=w);return
-            for k,e in entries.items():set_setting(k,e.get().strip().replace(',','.'))
+            for k,e in entries.items():set_setting(k,e.get().strip().replace(',','.') if k in ('p1_days','p2_days','p3_days','objection_days','payment_deadline_days') else e.get().strip())
             for code,label in AGREEMENT_LABELS.items():
                 if _(label)==agreement_var.get():set_setting('fee_agreement',code)
             new_language=language_code(language_var.get())

@@ -20,7 +20,7 @@ ASSETS = ROOT / "assets"
 class BrandingTests(unittest.TestCase):
     def test_product_identity(self):
         self.assertEqual(APP_NAME, "PayPamin Flow")
-        self.assertEqual(APP_AUTHOR, "Rickard Längkvist")
+        self.assertEqual(APP_AUTHOR, "PayPamin Flow")
         self.assertIn(APP_AUTHOR, APP_COPYRIGHT)
         self.assertIn("Copyright ©", APP_COPYRIGHT)
 

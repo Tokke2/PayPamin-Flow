@@ -419,7 +419,7 @@ class ReminderEditingTests(unittest.TestCase):
         self.assertLess(self.specification_y(empty), self.specification_y(with_note))
 
     INVOICE_TEXT = (
-        "Betalning sker till Tadega AB. Swish 123 188 42 87. "
+        "Betalning sker till Exempelbolaget AB. Swish 123 000 00 00. "
         "Ange fakturanummret vid betalning Varan förblir vår egendom tills full betalning erlagts. "
         "Ev. anmärkningar på fakturan ska göras inom 5 dgr."
         "Avgift per påminnelse: 150:-. Försenad betalning debiteras 23% ränta."
@@ -431,14 +431,16 @@ class ReminderEditingTests(unittest.TestCase):
         with self.app.connect() as db:
             db.execute("UPDATE invoices SET note=? WHERE id=?", (self.INVOICE_TEXT, row["id"]))
             row = db.execute("SELECT * FROM invoices WHERE id=?", (row["id"],)).fetchone()
+        self.app.set_setting('sender_name','Exempelbolaget AB')
+        self.app.set_setting('payment_details','Swish: 123 000 00 00')
         path = self.workspace / "invoice-text-reminder.pdf"
         self.app.ReminderApp.write_pdf(
             self.owner, path, dict(row), "P1", 60.0, self.original_date, 1000.0, 1060.0, "", "",
         )
         text = self.pdf_text(path)
         # Payment data belongs to the separate payment section, not Avser.
-        self.assertIn("Tadega AB", text)
-        self.assertIn("Swish: 123 188 42 87", text)
+        self.assertIn("Exempelbolaget AB", text)
+        self.assertIn("Swish: 123 000 00 00", text)
         self.assertNotIn("fakturanummret", text)
         self.assertNotIn("Avser:", text)
         self.assertIn("egendom tills full betalning", text)
@@ -485,7 +487,7 @@ class ReminderEditingTests(unittest.TestCase):
 
     def test_reminder_note_helper_keeps_payment_terms_and_drops_rates(self):
         kept = self.app.reminder_note_text(self.INVOICE_TEXT)
-        self.assertTrue(kept.startswith("Betalning sker till Tadega AB."))
+        self.assertTrue(kept.startswith("Betalning sker till Exempelbolaget AB."))
         self.assertIn("Ev. anmärkningar på fakturan ska göras inom 5 dgr.", kept)
         self.assertNotIn("150", kept)
         self.assertNotIn("ränta", kept.casefold())
@@ -493,15 +495,15 @@ class ReminderEditingTests(unittest.TestCase):
             self.app.reminder_note_omitted(self.INVOICE_TEXT),
             ("Avgift per påminnelse: 150:-.", "Försenad betalning debiteras 23% ränta."),
         )
-        english = "Payment to Tadega AB. Reminder fee: SEK 150. Late payment is subject to 23% interest. Objections within 5 days."
-        self.assertEqual(self.app.reminder_note_text(english), "Payment to Tadega AB. Objections within 5 days.")
+        english = "Payment to Exempelbolaget AB. Reminder fee: SEK 150. Late payment is subject to 23% interest. Objections within 5 days."
+        self.assertEqual(self.app.reminder_note_text(english), "Payment to Exempelbolaget AB. Objections within 5 days.")
         # A note without any term clause is returned unchanged.
         self.assertEqual(self.app.reminder_note_text("Konsulttjänst 2026."), "Konsulttjänst 2026.")
         self.assertEqual(self.app.reminder_note_text(""), "")
         # A product wording is not an interest clause and stays.
         self.assertEqual(
-            self.app.reminder_note_text("Räntefri delbetalning 12 månader. Betalning till Tadega AB."),
-            "Räntefri delbetalning 12 månader. Betalning till Tadega AB.",
+            self.app.reminder_note_text("Räntefri delbetalning 12 månader. Betalning till Exempelbolaget AB."),
+            "Räntefri delbetalning 12 månader. Betalning till Exempelbolaget AB.",
         )
         self.assertEqual(self.app.reminder_note_text("Dröjsmålsränta 23 % debiteras."), "")
 
@@ -569,12 +571,12 @@ class ReminderEditingTests(unittest.TestCase):
                 page = document.new_page()
                 page.insert_text((50, 50), f"Fakturanummer: {row['invoice_no']}\nBeskrivning\n" + description)
                 document.save(original)
-        original_pdf("Avbetalning 3 pa Hummer H2 Limousine\nmed reg. DNG726 enligt avtal.\nTredje raden ska inte kopieras\nEO Enligt Ovan Tot\nBetalning sker till Tadega AB. Swish 123")
+        original_pdf("Avbetalning 3 pa Hummer H2 Limousine\nmed reg. ABC123 enligt avtal.\nTredje raden ska inte kopieras\nEO Enligt Ovan Tot\nBetalning sker till Exempelbolaget AB. Swish 123")
         values = dict(row)
-        values.update(source=str(original), source_hash="", note="Wrong saved text EO Enligt Ovan Tot Betalning sker till Tadega AB.")
+        values.update(source=str(original), source_hash="", note="Wrong saved text EO Enligt Ovan Tot Betalning sker till Exempelbolaget AB.")
         snapshot = self.app.capture_reminder_snapshot(values, 60.0, self.original_date.isoformat(), "P1")
         saved = self.app.read_reminder_snapshot(snapshot)
-        subject = "Avbetalning 3 pa Hummer H2 Limousine med reg. DNG726 enligt avtal."
+        subject = "Avbetalning 3 pa Hummer H2 Limousine med reg. ABC123 enligt avtal."
         self.assertEqual(saved["row"]["reminder_subject"], subject)
         # Once captured, the reminder uses its own original subject, even if the
         # source file is replaced later. The invoice's saved note is untouched.
@@ -587,7 +589,7 @@ class ReminderEditingTests(unittest.TestCase):
         self.assertIn(subject, text)
         for unwanted in ("Wrong saved text", "EO Enligt Ovan", "Tredje raden", "Changed original"):
             self.assertNotIn(unwanted, text)
-        self.assertEqual(values["note"], "Wrong saved text EO Enligt Ovan Tot Betalning sker till Tadega AB.")
+        self.assertEqual(values["note"], "Wrong saved text EO Enligt Ovan Tot Betalning sker till Exempelbolaget AB.")
 
     def test_write_letter_passes_snapshot_terms_to_pdf_writer(self):
         row, original_path = self.save_p1()

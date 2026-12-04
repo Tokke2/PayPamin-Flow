@@ -80,6 +80,8 @@ Detta dokument samlar **alla hårda regler och arkitekturkrav** anpassade specif
 
 ## 7. Kvalitet, bakåtkompatibilitet & obligatoriska tester
 
+- **Integritet och lokala uppgifter**: Håll README och releasetext korta. Publicera inte privata avsändar-/betalningsuppgifter eller personnamn utanför den uttryckligen tillåtna donationsdelen. Donationsmenyn med sina befintliga betalningsuppgifter och länkar ska behållas både i appen och på GitHub. Uppdateringar får inte ersätta eller radera lokalt sparade inställningar, kunduppgifter, betalningar, logotyper eller snapshots; standardvärden fylls bara på för saknade nycklar. Äldre inaktiva avgifts-/ränteinställningar bevaras men styr inte den fasta beräkningen. Skriv inte om äldre Git-historik utan separat bekräftad plan.
+
 - **Fast avtalad ränta och separata avgiftsmodeller**: Nya påminnelser använder alltid appens fasta avtalsränta 23 % per år, aldrig ett fritt äldre inställningsvärde. Upplupen ränta får inte läggas till totalsumman utan en uttryckligt implementerad och verifierad beräkning. Den valda modellen `per_reminder` lägger 150 kr på P1 och ytterligare 150 kr på en ny P2 (totalt 300 kr). Den lagstadgade modellen dubbleras inte. Beloppen ska stämma mellan PDF, mejl, bekräftelse, journal och avgiftskolumn/export. Befintliga snapshots utan nya avgiftsdelar behåller sina historiska belopp; uppdatering eller omutskrift får inte skapa en ny debitering. Konsument-/avtalsvarningar och skydd mot retroaktiva villkor ska behållas.
 
 - **Inga tysta beroende- eller gränssnittsbrott**: Uppgradera aldrig användarens befintliga Python-installation i smyg. Bryt aldrig befintliga modulgränssnitt, SQLite-scheman eller tvåspråkiga översättningsnycklar (`sv`/`en` i `i18n.py`).

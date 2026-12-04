@@ -45,7 +45,7 @@ konturerna används. Logotypen får inte sättas om eller ändras.
 
 Skapare och copyright
 ---------------------
-Rickard Längkvist. Copyright © 2026 Rickard Längkvist.
+PayPamin Flow. Copyright © 2026 PayPamin Flow.
 
 Regenerera filerna
 ------------------

@@ -6,7 +6,7 @@ Sunday, Midsummer Eve, Christmas Eve, New Year's Eve, or Swedish public holiday.
 New reminder wait periods count only banking days throughout the interval;
 legacy calendar-day adjustment remains available for saved documents.
 
-Copyright © 2026 Rickard Längkvist.
+Copyright © 2026 PayPamin Flow.
 """
 from __future__ import annotations
 

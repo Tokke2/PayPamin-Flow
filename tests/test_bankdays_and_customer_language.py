@@ -86,7 +86,7 @@ class BilingualAndBankdayIntegrationTests(unittest.TestCase):
         with pymupdf.open(path) as document:
             return "".join(page.get_text() for page in document)
 
-    def _save_invoice(self, customer="International Client Ltd", invoice_no="INV-7001", email="ap@client.co.uk"):
+    def _save_invoice(self, customer="International Client Ltd", invoice_no="INV-7001", email="ap@example.test"):
         values = {
             "customer": customer,
             "invoice_no": invoice_no,

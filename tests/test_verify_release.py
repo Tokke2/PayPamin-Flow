@@ -25,11 +25,11 @@ import verify_release as verification  # noqa: E402
 
 COMMIT = "cef8317e515dd32845ec8315f7ff0916aa583a91"
 OTHER = "b2f6ac4aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-TAG = "v0.7.17"
+TAG = "v0.7.18"
 REPOSITORY = "Tokke2/PayPamin-Flow"
 
 
-def make_archive(files, root="PayPamin-Flow-0.7.17"):
+def make_archive(files, root="PayPamin-Flow-0.7.18"):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         for name, content in files.items():
@@ -38,7 +38,7 @@ def make_archive(files, root="PayPamin-Flow-0.7.17"):
 
 
 FILES = {
-    "app_info.py": "APP_VERSION = \"0.7.17\"\n",
+    "app_info.py": "APP_VERSION = \"0.7.18\"\n",
     "paypamin_flow.py": "print('hej')\n",
     "tests/test_smoke.py": "pass\n",
 }
@@ -66,7 +66,7 @@ class ReleaseVerificationTests(unittest.TestCase):
             "PayPamin-Flow-Python.zip": self.package,
             "PayPamin-Flow-Python.zip.sha256": f"{hashlib.sha256(self.package).hexdigest()}  PayPamin-Flow-Python.zip\n".encode(),
             "PayPamin-Flow-Python.manifest.json": json.dumps({
-                'format': 1, 'application': 'PayPamin Flow', 'version': '0.7.17',
+                'format': 1, 'application': 'PayPamin Flow', 'version': '0.7.18',
                 'release_id': '444043893', 'commit': COMMIT,
                 'package_fingerprint': fingerprint, 'files': hashes,
             }).encode(),
@@ -254,7 +254,7 @@ class ReleaseVerificationTests(unittest.TestCase):
             self.artifacts['PayPamin-Flow-Python.zip.sha256'] if checksum is None else checksum,
             self.artifacts['PayPamin-Flow-Python.manifest.json'] if manifest is None else manifest,
             {name: content.encode() for name, content in FILES.items()},
-            commit=COMMIT, version='0.7.17', release_id='444043893',
+            commit=COMMIT, version='0.7.18', release_id='444043893',
         )
 
     def test_uploaded_assets_are_verified_against_source_not_just_each_other(self):

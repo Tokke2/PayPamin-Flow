@@ -14,6 +14,11 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Betalningsuppgifter saknas i Inställningar. Kontrollera avsändare och betalningsuppgifter innan du skickar PDF:en.": "Payment details are missing in Settings. Check the sender and payment details before sending the PDF.",
+    "Avsändare": "Sender",
+    "Betalningsuppgifter": "Payment details",
+    "Dold kopia (BCC)": "Blind copy (BCC)",
+    "Avsändare, betalningsuppgifter och dold kopia sparas bara lokalt. Kontrollera dem innan en ny påminnelse skapas.": "Sender, payment details and blind copy are stored locally only. Check them before creating a new reminder.",
     "Journalexporten avbröts: spegeljournalen är en symbolisk länk.": "Journal export refused: mirror is a symbolic link.",
     "Journalåterställningen avbröts: databasens integritetskontroll misslyckades.": "Journal recovery refused: database integrity check failed.",
     "Journalåterställningen avbröts: databasen saknar obligatoriska tabeller.": "Journal recovery refused: incomplete database.",

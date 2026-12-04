@@ -1,5 +1,5 @@
 ' Console-free Windows launcher for PayPamin Flow.
-' Copyright © 2026 Rickard Längkvist.
+' Copyright © 2026 PayPamin Flow.
 '
 ' An existing Python runtime is always reused unchanged and is never updated
 ' at startup. A default Python is offered only after all existing-runtime

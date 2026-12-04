@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.18
+
+- Short README/release notes, public identity and asset metadata cleanup, donation menu and destinations retained. Sender/payment details and optional BCC are local settings, not distributed personal defaults; new reminder snapshots freeze sender/payment text. Existing local settings are no longer deleted or forcibly migrated during startup. Earlier Git history/releases are not rewritten.
+
 ## 0.7.17
 
 - Publish concise current-version release notes, complete Python update ZIP, checksum and per-file manifest. Verify uploaded ZIP contents, manifest, checksums and build identity against the tested source archive; reject duplicate/unsafe paths, symlinks, unexpected files and executable build stamps. Exclude transient CI release notes from application packages.
@@ -87,7 +91,7 @@
 - **The subject line names the logo that was chosen.** *Faktura 6475 – betalningspåminnelse* becomes **`Faktura 6475 – betalningspåminnelse / Limoeurope`** when the Limoeurope logo is picked, and the same for every other logo. The chosen logo now decides the supplier name — a stored supplier link to the file first, otherwise the file name itself (`Limoeurope.svg` → `Limoeurope`) — and it outranks a stale supplier template on the invoice, which is what made the wrong name appear before. Without a logo that names a supplier the reminder's saved supplier template is used, and a file called only `logo.svg` or `logotyp.svg` never becomes a company name. The P1/P2 snapshot keeps the choice, so an old draft keeps the name it was created with.
 - **The licence is written down.** `LICENSE` and `NOTICE` now state the terms: PayPamin Flow is **free to use, privately and commercially**, and may not be modified or distributed in modified form without written permission. Both files ship inside `PayPamin-Flow-Python.zip`, so the terms follow every copy of the app. The README section describes the same four points, and third-party libraries keep their own licences.
 
-- **The reminder email no longer ends with a signature.** `Vänliga hälsningar / Tadega AB` is gone from both P1 and P2, in Swedish and English, because the draft is opened in your own mail account and that account already adds your signature. The message now ends after the last sentence, and nothing else in the customer text changed. Reminders already sent keep the text they were sent with.
+- **The reminder email no longer ends with a signature.** `Vänliga hälsningar / Exempelbolaget AB` is gone from both P1 and P2, in Swedish and English, because the draft is opened in your own mail account and that account already adds your signature. The message now ends after the last sentence, and nothing else in the customer text changed. Reminders already sent keep the text they were sent with.
 - **The logo is chosen in a dialogue when the reminder is created.** *Skapa påminnelse* now opens **Välj logotyp** before the PDF is written: a list of the SVG files in `svg/` with the invoice's own logo, its supplier template's logo or the customer's saved logo preselected, so the normal case is one click and **Fortsätt med P1/P2**. The answer is what the PDF is printed with, is stored in the P1/P2 snapshot and on the invoice, and therefore also survives **Återskapa P1** and **Redigera P1/P2**. **Avbryt** (or Esc) creates nothing, **Uppdatera lista** and **Öppna SVG-mapp** sit in the dialogue, and when P1 and P2 are created in the same click they share the choice made once.
 - **The global logo selector is gone from the main window.** The *Logotyp vid export* drop-down, its *Uppdatera lista* button and the `logo_file`/`logo_path` settings behind it are removed, and a value left by an older version is deleted at start. A reminder's logo now comes from the invoice, then the supplier template, then the customer, and otherwise the PDF gets the app's text brand — there is no hidden default that can quietly brand a new document. The supplier-template logo in the PDF review still saves to the template, and **Arkiv → Öppna logotypmapp** opens the same `svg/` folder the dialogue lists.
 
@@ -147,7 +151,7 @@
 - Added the explicit **Help → Update Python add-ons** offer on Windows, macOS and Linux. It asks for confirmation before upgrading requirements in the existing interpreter, never creates a venv or parallel runtime, logs failures and leaves the app usable with its existing packages. The separate PayPamin Flow release update remains unchanged.
 - Retained the console-free Windows Python-runtime guard for manual and OS-login starts. It inventories PATH, Python Install Manager and standard install locations before changing anything, blocks installation after a failed inventory, prevents WindowsApps aliases from triggering an implicit install and installs the recommended stable default only when no Python exists. Unmanaged, system and virtual-environment Python remains untouched. Existing autostart shortcuts migrate through normal autostart synchronization.
 - Stopped the post-import P1/P2 readiness dialog after automatic duplicate-only, paid-only, cancelled or failed scans where no new invoice was imported. Manual scans retain their separate due-reminder dialog and duplicate summary; automatic duplicate-only batches stay silent as intended.
-- Corrected the creator and copyright name to **Rickard Längkvist** throughout application information, source notices, documentation, SVG metadata and all PNG assets. The product name and icon artwork are unchanged.
+- Corrected the creator and copyright name to **PayPamin Flow** throughout application information, source notices, documentation, SVG metadata and all PNG assets. The product name and icon artwork are unchanged.
 - Made the Swedish and English P1/P2 email texts firmer: the invoice is stated as overdue, full payment must be received by the fixed final payment date, and P2 explains that the matter may be escalated without any further reminder. The standard email subject and body contain no interest information. Existing reminder fees, historical snapshots, editable previews and manual sending are preserved.
 - Added the supplier company name to P1/P2 email subjects, for example `Faktura 6471 – betalningspåminnelse - Laxå Glasmästeri`, while retaining `SV:`/`Re:` for follow-ups. The name comes from the reminder's supplier snapshot so later vendor edits do not rewrite its identity; a unique vendor-to-logo association is used when the vendor field is empty. Customer names and guessed SVG filenames are never substituted, and ambiguous logo associations add no guessed suffix.
 - Added calendar-day log archiving under `logs/arkiv/YYYY-MM-DD/`. After unresolved errors are captured, technical log files whose last write is from yesterday or earlier move into the dated archive; today's files remain active. Rotation now happens before the first record on a new day and at 5 MB with unique numeric names instead of deleting older rotations. Existing archives are never overwritten, collisions receive a `legacy-` prefix and symlinks are not followed.
@@ -197,7 +201,7 @@
 - Added File and Help menus, with update checks available inside the app and automatic checks retained every 12 hours.
 - Added license-free Fortnox PDF import with automatic folder monitoring, stable-file detection, reviewed imports, duplicate suppression and an automatic-import setting.
 - Added right-click **Edit customer** with reusable, validated comma-separated email recipients; contacts are learned on invoice saves, restored through JSON and reused for future invoices for the same customer.
-- Added OS-default email drafts after reminder generation with all customer recipients, a fixed BCC to `rl@tadega.com`, polished Swedish/English P1/P2 text and no automatic sending; standard `mailto:` clients require manual PDF attachment because they do not provide consistent attachment support.
+- Added OS-default email drafts after reminder generation with all customer recipients, a fixed BCC to `copy@example.test`, polished Swedish/English P1/P2 text and no automatic sending; standard `mailto:` clients require manual PDF attachment because they do not provide consistent attachment support.
 - Added right-click **Create email draft** for recipients added or changed after reminder generation. The action uses current customer contacts and the latest existing level (P2, otherwise P1), preserves P1/P2 snapshot amounts and deadlines, finds existing/archived or legacy-event PDFs without rewriting them, and never changes reminder history or sends automatically.
 - Added an in-app email preview for both generated and right-click drafts. It shows fixed recipients/BCC, the PDF path and whether attachment is automatic, allows temporary subject/body edits, and records or opens nothing when cancelled.
 - Reworked automatic Thunderbird PDF attachment after repeated real Windows 11 compose-window failures. Recipients, fixed BCC, edited subject/body and the exact PDF now go into a temporary `X-Unsent: 1` MIME `.eml` draft, which Thunderbird 91+ opens directly for manual review and sending without the fragile `-compose attachment=` parser. Failed launches remove the temporary file; only PayPamin Flow's own temporary drafts older than 24 hours are cleaned later. Windows 11 `UserChoice`, registered commands and custom-path detection remain, as do empty-PDF checks, immediate-launch errors, no-console launching and the standard `mailto:`/manual-attachment fallback for other clients.
@@ -241,7 +245,7 @@
 ## 0.5.0 — 2026-10-23
 
 - Published release v0.5.0 with per-invoice currencies, Swedish and English interfaces, localized reminder PDFs, native per-user autostart and Windows/macOS/Linux build support.
-- Preserved existing local invoice/template data and Tadega AB reminder content.
+- Preserved existing local invoice/template data and Exempelbolaget AB reminder content.
 - Verified with 31 automated tests and headless Swedish/English EUR reminder PDF checks.
 
 ## 0.4.0 — 2026-10-23
@@ -263,7 +267,7 @@
 ## 0.2.0 — 2026-10-23
 
 - Changed the product name to **PayPamin Flow** throughout the UI, launchers, documentation and native package metadata.
-- Added creator and copyright attribution for **Rickard Längkvist**, including an in-app About dialog and a `NOTICE` file.
+- Added creator and copyright attribution for **PayPamin Flow**, including an in-app About dialog and a `NOTICE` file.
 - Added one custom application icon in SVG, PNG, ICO and ICNS formats for windows, dialogs and native desktop packages.
 - Added per-user login autostart for Windows, macOS and Linux, enabled by default and configurable in Settings.
 - Added macOS and Linux launchers, cross-platform file opening, portable UI fonts and writable data paths for frozen apps.

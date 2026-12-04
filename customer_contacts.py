@@ -1,6 +1,6 @@
 """Reusable customer email contacts for PayPamin Flow.
 
-Copyright © 2026 Rickard Längkvist.
+Copyright © 2026 PayPamin Flow.
 """
 from __future__ import annotations
 

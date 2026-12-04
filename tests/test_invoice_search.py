@@ -80,7 +80,7 @@ class SearchFieldTests(unittest.TestCase):
 
     def setUp(self):
         self.row = {
-            "customer": "Limoeurope AB", "invoice_no": "6475", "email": "anna@limoeurope.se",
+            "customer": "Limoeurope AB", "invoice_no": "6475", "email": "anna@example.test",
             "note": "Avgift per påminnelse enligt avtal.", "currency": "SEK",
             "amount": 1500.0, "paid": 500.0, "due_date": "2026-11-01",
             "invoice_date": "2026-10-01", "p1_date": "2026-11-06", "p2_date": "",
@@ -290,8 +290,8 @@ class SearchInListViewTests(unittest.TestCase):
         return {values[0] for values in tree.rows.values()}, status.text
 
     def test_the_real_list_narrows_without_losing_rows(self):
-        self.save("1001", "Limoeurope AB", amount=1500.0, email="anna@limoeurope.se", note="Avgift per påminnelse")
-        self.save("1002", "Tadega AB", amount=300.0, due="2026-12-01")
+        self.save("1001", "Limoeurope AB", amount=1500.0, email="anna@example.test", note="Avgift per påminnelse")
+        self.save("1002", "Exempelbolaget AB", amount=300.0, due="2026-12-01")
 
         self.assertEqual(self.render()[0], {"1001", "1002"})
         self.assertEqual(self.render(query="limo")[0], {"1001"})
@@ -304,7 +304,7 @@ class SearchInListViewTests(unittest.TestCase):
 
     def test_the_status_line_counts_the_matches(self):
         self.save("2001", "Limoeurope AB")
-        self.save("2002", "Tadega AB")
+        self.save("2002", "Exempelbolaget AB")
         self.save("2003", "Limoeurope Syd")
 
         rows, status = self.render(query="limoeurope")
@@ -316,7 +316,7 @@ class SearchInListViewTests(unittest.TestCase):
 
     def test_a_hit_in_another_tab_is_reported_instead_of_hidden(self):
         self.save("3001", "Limoeurope AB", paid=1000.0)
-        self.save("3002", "Tadega AB")
+        self.save("3002", "Exempelbolaget AB")
 
         rows, status = self.render(query="limoeurope", filter_key="current")
         self.assertEqual(rows, set())

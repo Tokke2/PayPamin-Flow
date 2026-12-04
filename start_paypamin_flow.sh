@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # PayPamin Flow start file for Linux and other Unix-like systems.
-# Copyright © 2026 Rickard Längkvist.
+# Copyright © 2026 PayPamin Flow.
 #
 # One start file serves the whole start: it finds a usable Python and starts the
 # app. Python 3.10 or later with Tkinter is required. An existing runtime is

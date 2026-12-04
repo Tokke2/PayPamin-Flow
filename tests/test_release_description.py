@@ -17,10 +17,9 @@ class PackageBlockTests(unittest.TestCase):
     def test_default_notes_are_current_and_describe_every_download(self):
         notes = description.DEFAULT_NOTES.format(version="0.7.17")
         self.assertIn("PayPamin Flow 0.7.17", notes)
-        self.assertIn("manifest.json", notes)
-        self.assertIn(".zip.sha256", notes)
-        self.assertIn("Source code", notes)
-        self.assertIn("CHANGELOG.md", notes)
+        self.assertIn("manifest", notes)
+        self.assertIn("SHA-256", notes)
+        self.assertIn("Donationsmenyn", notes)
         self.assertNotIn("Förbättrad avläsning av kundnamn", notes)
         self.assertLess(len(notes.splitlines()), 25)
 

@@ -16,7 +16,7 @@ from test_database import load_headless_app
 
 
 PAGES = [
-    """Tadega AB
+    """Exempelbolaget AB
 Kundreskontralista
 Per datum 2026-11-02
 Kundnr Kund
@@ -27,7 +27,7 @@ Antal fakturor 2
 Summa i SEK 1 500,00
 1/3
 """,
-    """Tadega AB
+    """Exempelbolaget AB
 Kundreskontralista
 Per datum 2026-11-02
 19207300 Jonsson Bil & Trailer AB
@@ -36,7 +36,7 @@ Antal fakturor 1
 Summa i SEK 3 000,00
 2/3
 """,
-    """Tadega AB
+    """Exempelbolaget AB
 Kundreskontralista
 Per datum 2026-11-02
 50616011 Haga Limo AB / Håkan Andersson

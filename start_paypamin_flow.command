@@ -1,6 +1,6 @@
 #!/bin/sh
 # PayPamin Flow start file for macOS. Double-click it in Finder.
-# Copyright © 2026 Rickard Längkvist.
+# Copyright © 2026 PayPamin Flow.
 #
 # Finder starts a .command in Terminal. The app is therefore detached straight
 # away and this window is closed again, so no console stays open next to the

@@ -195,7 +195,7 @@ class OriginalInvoiceEnrichmentTests(unittest.TestCase):
         from ledger_import import apply_ledger_import, parse_ledger_pages
 
         ledger = parse_ledger_pages([
-            "Tadega AB\nKundreskontralista\nPer datum 2026-11-27\n"
+            "Exempelbolaget AB\nKundreskontralista\nPer datum 2026-11-27\n"
             "105 Andreas Andersson\n"
             "6480 2026-11-10 2026-11-20 B 671 SEK 2 439,00 2 439,00\n"
             "Antal fakturor 1\nTotalsumma i SEK 2 439,00\n1/1\n"
@@ -209,7 +209,7 @@ class OriginalInvoiceEnrichmentTests(unittest.TestCase):
         doc = fitz.open()
         try:
             page = doc.new_page(width=595, height=842)
-            page.insert_text((40, 60), "Tadega AB")
+            page.insert_text((40, 60), "Exempelbolaget AB")
             page.insert_text((40, 90), "Fakturanummer: 6480")
             page.insert_text((40, 110), "Fakturadatum: 2026-11-10")
             page.insert_text((40, 130), "Förfallodatum: 2026-11-20")
@@ -230,7 +230,7 @@ class OriginalInvoiceEnrichmentTests(unittest.TestCase):
         fake = SimpleNamespace(
             _import_scan_running=False,
             refresh=Mock(),
-            guess_supplier=Mock(return_value="Tadega AB"),
+            guess_supplier=Mock(return_value="Exempelbolaget AB"),
             apply_saved_zones=Mock(side_effect=lambda _p, _v, g, page_indexes=None: g),
         )
         with patch.object(self.app, "show_due_reminder_dialog"):
@@ -248,7 +248,7 @@ class OriginalInvoiceEnrichmentTests(unittest.TestCase):
         from ledger_import import apply_ledger_import, parse_ledger_pages
 
         ledger = parse_ledger_pages([
-            "Tadega AB\nKundreskontralista\nPer datum 2026-11-27\n"
+            "Exempelbolaget AB\nKundreskontralista\nPer datum 2026-11-27\n"
             "105 Andreas Andersson\n"
             "6479 2026-11-12 2026-11-22 B 672 SEK 15 875,00 15 875,00\n"
             "Antal fakturor 1\nTotalsumma i SEK 15 875,00\n1/1\n"
@@ -264,7 +264,7 @@ class OriginalInvoiceEnrichmentTests(unittest.TestCase):
             return True
 
         fake = SimpleNamespace(
-            guess_supplier=Mock(return_value="Tadega AB"),
+            guess_supplier=Mock(return_value="Exempelbolaget AB"),
             apply_saved_zones=Mock(side_effect=lambda _p, _v, g, page_indexes=None: g),
             preview_invoice=Mock(side_effect=lambda _p, g, _v, page_indexes=None: g),
             invoice_dialog=Mock(side_effect=save_dialog),
@@ -395,7 +395,7 @@ class OriginalInvoiceEnrichmentTests(unittest.TestCase):
         self.app.IMPORT_DIR = import_dir
 
         # Step 1: Import 22 open invoices via Kundreskontralistan first (with generic/missing fields).
-        ledger_lines = ["Tadega AB", "Kundreskontralista", "Per datum 2026-11-25"]
+        ledger_lines = ["Exempelbolaget AB", "Kundreskontralista", "Per datum 2026-11-25"]
         total_sek = 0
         for idx in range(1, 23):
             inv_no = 7000 + idx
@@ -434,7 +434,7 @@ class OriginalInvoiceEnrichmentTests(unittest.TestCase):
         fake = SimpleNamespace(
             _import_scan_running=False,
             _import_monitor=monitor,
-            guess_supplier=lambda *args, **kwargs: "Tadega AB",
+            guess_supplier=lambda *args, **kwargs: "Exempelbolaget AB",
             apply_saved_zones=lambda _p, _v, g, page_indexes=None: g,
             preview_invoice=lambda *args, **kwargs: self.fail("Batch of 25 must not open preview"),
             add_invoice=lambda **kwargs: self.fail("Batch of 25 must not open form"),
@@ -464,7 +464,7 @@ class OriginalInvoiceEnrichmentTests(unittest.TestCase):
             self.assertEqual(row["customer_type"], "business")
             self.assertEqual(row["payment_terms"], "15 dagar netto")
             self.assertEqual(row["note"], f"Vindrutebyte order {idx}")
-            self.assertEqual(row["template_vendor"], "Tadega AB")
+            self.assertEqual(row["template_vendor"], "Exempelbolaget AB")
             self.assertEqual(Path(row["source"]), (import_dir / f"faktura_{inv_no}.pdf").resolve())
             self.assertEqual(row["ledger_last_seen"], "2026-11-25")
             self.assertEqual(self.app.verify_invoice_source(row), [])

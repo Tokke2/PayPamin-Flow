@@ -24,6 +24,7 @@ class CustomerContactTests(unittest.TestCase):
         self.app.EXPORT_DIR = self.workspace / "export"
         self.app.EXPORT_DIR.mkdir(exist_ok=True)
         self.app.init_db()
+        self.app.set_setting("reminder_bcc", "copy@example.test")
         self.app.set_language("sv")
 
         def cleanup():
@@ -168,8 +169,8 @@ class CustomerContactTests(unittest.TestCase):
         query = parse_qs(parsed.query)
         self.assertIn("CONTACT-1001", query["subject"][0])
         self.assertNotIn("SV:", query["subject"][0])
-        self.assertEqual(query["bcc"], ["rl@tadega.com"])
-        self.assertNotIn("rl@tadega.com", unquote(parsed.path))
+        self.assertEqual(query["bcc"], ["copy@example.test"])
+        self.assertNotIn("copy@example.test", unquote(parsed.path))
         body = query["body"][0]
         self.assertIn("första påminnelsen", body)
         self.assertIn("250", body)
@@ -312,7 +313,7 @@ class CustomerContactTests(unittest.TestCase):
         parsed = urlsplit(self.app.build_reminder_mailto(row, "P2", ["first@example.com"]))
         query = parse_qs(parsed.query)
         self.assertTrue(query["subject"][0].startswith("SV: Faktura CONTACT-1001"))
-        self.assertEqual(query["bcc"], ["rl@tadega.com"])
+        self.assertEqual(query["bcc"], ["copy@example.test"])
         body = query["body"][0]
         self.assertIn("andra påminnelsen", body)
         self.assertIn("en gång per faktura", body)
@@ -360,7 +361,7 @@ class CustomerContactTests(unittest.TestCase):
                     self.assertEqual("en gång per faktura" in content["body"], model == "statutory")
                     self.assertEqual(row[level.lower() + "_snapshot"], snapshot)
                     self.assertIn(self.app.money(1250.0 + fee, "SEK"), content["body"])
-                    self.assertEqual(content["bcc"], "rl@tadega.com")
+                    self.assertEqual(content["bcc"], "copy@example.test")
 
     def test_email_fee_policy_respects_saved_language_not_current_ui(self):
         self.app.set_setting("fee_model", "per_reminder")
@@ -408,7 +409,7 @@ class CustomerContactTests(unittest.TestCase):
         # Ten banking days after Thursday 2026-10-01 is Thursday 2026-10-15.
         self.assertIn(self.app.format_long_date(date(2026, 10, 15)), body)
         self.assertTrue(query["subject"][0].startswith("SV: Faktura CONTACT-1001"))
-        self.assertEqual(query["bcc"], ["rl@tadega.com"])
+        self.assertEqual(query["bcc"], ["copy@example.test"])
 
     def test_p2_email_uses_original_snapshot_terms_amounts_and_deadline(self):
         row = self.record(email="first@example.com")
@@ -435,7 +436,7 @@ class CustomerContactTests(unittest.TestCase):
         self.assertIn(self.app.format_long_date(date(2026, 10, 23)), body)
         self.assertNotIn(self.app.format_long_date(date(2026, 11, 9)), body)
         self.assertTrue(query["subject"][0].startswith("SV: Faktura CONTACT-1001"))
-        self.assertEqual(query["bcc"], ["rl@tadega.com"])
+        self.assertEqual(query["bcc"], ["copy@example.test"])
 
     def test_context_email_uses_addresses_added_after_p1_without_new_history(self):
         row, pdf_path = self.existing_p1()
@@ -457,7 +458,7 @@ class CustomerContactTests(unittest.TestCase):
         parsed = urlsplit(open_url.call_args.args[0])
         query = parse_qs(parsed.query)
         self.assertEqual(unquote(parsed.path), "late@example.com,second@example.com")
-        self.assertEqual(query["bcc"], ["rl@tadega.com"])
+        self.assertEqual(query["bcc"], ["copy@example.test"])
         self.assertIn("första påminnelsen", query["body"][0])
         self.assertEqual(pdf_path.read_bytes(), b"existing P1")
         with self.app.connect() as db:
@@ -628,7 +629,7 @@ class CustomerContactTests(unittest.TestCase):
 
         def edit_preview(content, shown_path):
             self.assertEqual(content["recipients"], ["first@example.com", "second@example.com"])
-            self.assertEqual(content["bcc"], "rl@tadega.com")
+            self.assertEqual(content["bcc"], "copy@example.test")
             self.assertEqual(shown_path, pdf_path)
             edited = dict(content)
             edited["subject"] = "Tillfälligt ämne"
@@ -644,7 +645,7 @@ class CustomerContactTests(unittest.TestCase):
         parsed = urlsplit(open_url.call_args.args[0])
         query = parse_qs(parsed.query)
         self.assertEqual(unquote(parsed.path), "first@example.com,second@example.com")
-        self.assertEqual(query["bcc"], ["rl@tadega.com"])
+        self.assertEqual(query["bcc"], ["copy@example.test"])
         self.assertEqual(query["subject"], ["Tillfälligt ämne"])
         self.assertEqual(query["body"], ["Tillfälligt meddelande"])
         standard = self.app.build_reminder_email_content(
@@ -749,7 +750,7 @@ class CustomerContactTests(unittest.TestCase):
         self.assertEqual(attached_path, pdf_path)
         self.assertEqual(content["subject"], "Redigerat Thunderbird-ämne")
         self.assertEqual(content["body"], "Redigerad text, med komma och åäö")
-        self.assertEqual(content["bcc"], "rl@tadega.com")
+        self.assertEqual(content["bcc"], "copy@example.test")
         with self.app.connect() as db:
             saved = db.execute(
                 "SELECT p1_draft_date,p2_draft_date,p1_sent_date,p2_sent_date,sent_count FROM invoices"

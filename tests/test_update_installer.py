@@ -213,6 +213,27 @@ class UpdateInstallerTests(unittest.TestCase):
         self.assertFalse((self.target / "tray.py").exists())
         self.assertEqual(database.read_bytes(), b"user database")
 
+    def test_release_cannot_replace_local_settings_journals_or_user_folders(self):
+        private = {
+            'settings.json': b'{"sender":"local"}',
+            'reminder_journal.json': b'private journal',
+            '.paminnelseapp/settings.json': b'private settings',
+            'import/original.pdf': b'original invoice',
+            'export/reminder.pdf': b'historical reminder',
+            'svg/private.svg': b'private logo',
+        }
+        for name, data in private.items():
+            path = self.target / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        plan = self.stage(source_archive(extra={name:b'remote replacement' for name in private}))
+        installed = install_update(plan)
+        for name, data in private.items():
+            self.assertEqual((self.target/name).read_bytes(), data)
+        rollback_update(installed)
+        for name, data in private.items():
+            self.assertEqual((self.target/name).read_bytes(), data)
+
     def test_failed_installation_rolls_back_and_cleans_staging(self):
         (self.target / "app_info.py").write_text("old info", encoding="utf-8")
         (self.target / "autostart.py").write_text("old autostart", encoding="utf-8")

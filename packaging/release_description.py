@@ -54,22 +54,10 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-### Nytt i denna version
-- **Självläkande JSON-spegeljournal**: Vid trasig JSON-syntax eller teckenkodning sparas originalfilen innan spegeln byggs om från en integritetskontrollerad SQLite-databas. Skadad databas, okända format och importfiler repareras inte automatiskt. Historik som bara fanns i den skadade spegeln kan kräva manuell återvinning.
-- **Verifierat komplett uppdateringspaket**: Publicerar programpaket, SHA-256 och fillista. Releasekontrollen jämför varje programfil i paketet med källkodsarkivet från den testade commiten, inklusive byggidentiteten.
-- **Stabilare fellogg**: Åtgärdade fel återkommer inte efter 30 dagar bara för att samma incident ligger kvar i källoggen. Nya incidenter visas fortfarande.
-- **Säkrare uppdateringsstädning**: Tar inte längre bort godtyckliga .bak-filer ur installationsmappen. Uppdaterarens egna kvitterade temporära säkerhetskopior städas som tidigare.
+Kortare dokumentation, rensade personuppgifter och bevarade lokala inställningar.
+Donationsmenyn finns kvar.
 
-### Ladda ned och uppdatera
-- **PayPamin-Flow-Python.zip**: Alla programfiler, startfiler för Windows/macOS/Linux, ikoner och resurser. Befintlig Python och beroenden krävs; ingen ny Python installeras i smyg.
-- **PayPamin-Flow-Python.zip.sha256**: Kontrollsumma för ZIP-filen.
-- **PayPamin-Flow-Python.manifest.json**: Fillista, SHA-256 per programfil och byggidentitet.
-- **Source code (zip/tar.gz)**: Hela versionsmärkta Git-källan, inklusive tester och dokumentation.
-
-Uppdatera i appen via **Hjälp → Sök efter uppdateringar**. Fakturor, betalningar,
-original-PDF:er och historiska påminnelsebelopp ändras inte av denna uppdatering.
-Kontrollsummor upptäcker filskillnader; de är inte en oberoende digital signatur.
-Äldre versionsnyheter finns i CHANGELOG.md i källkodsarkivet.
+Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.
 """
 
 

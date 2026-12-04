@@ -194,7 +194,7 @@ class AutomaticImportUiTests(unittest.TestCase):
         refreshed = []
         fake = SimpleNamespace(
             _import_scan_running=False,
-            guess_supplier=lambda *args, **kwargs: "Tadega AB",
+            guess_supplier=lambda *args, **kwargs: "Exempelbolaget AB",
             apply_saved_zones=lambda path, vendor, guess, page_indexes=None: guess,
             preview_invoice=lambda *args, **kwargs: self.fail("Complete auto-import must not open preview dialog"),
             add_invoice=lambda **kwargs: self.fail("Complete auto-import must not open form dialog"),
@@ -216,7 +216,7 @@ class AutomaticImportUiTests(unittest.TestCase):
 
         # Ledger 1 sees invoice 5001 + 5002 as open; PDF stays in import/.
         ledger_1 = parse_ledger_pages([
-            "Tadega AB\nKundreskontralista\nPer datum 2026-11-18\n"
+            "Exempelbolaget AB\nKundreskontralista\nPer datum 2026-11-18\n"
             "100 Laxå Glasmästeri AB\n"
             "5001 2026-10-15 2026-11-15 SEK 4 250,00 4 250,00\n"
             "5002 2026-10-20 2026-11-20 SEK 1 000,00 1 000,00\n"
@@ -228,7 +228,7 @@ class AutomaticImportUiTests(unittest.TestCase):
 
         # Ledger 2 (2026-11-25): 5001 is gone (paid!) -> archived into import/2026/11/.
         ledger_2 = parse_ledger_pages([
-            "Tadega AB\nKundreskontralista\nPer datum 2026-11-25\n"
+            "Exempelbolaget AB\nKundreskontralista\nPer datum 2026-11-25\n"
             "100 Laxå Glasmästeri AB\n"
             "5002 2026-10-20 2026-11-20 SEK 1 000,00 1 000,00\n"
             "Antal fakturor 1\nTotalsumma i SEK 1 000,00\n1/1\n"
@@ -291,7 +291,7 @@ class AutomaticImportUiTests(unittest.TestCase):
         fake = SimpleNamespace(
             _import_scan_running=False,
             _import_monitor=monitor,
-            guess_supplier=lambda *args, **kwargs: "Tadega AB",
+            guess_supplier=lambda *args, **kwargs: "Exempelbolaget AB",
             apply_saved_zones=lambda path, vendor, guess, page_indexes=None: guess,
             preview_invoice=lambda *args, **kwargs: self.fail("Complete batch auto-import must not open preview"),
             add_invoice=lambda **kwargs: self.fail("Complete batch auto-import must not open form"),
@@ -324,7 +324,7 @@ class AutomaticImportUiTests(unittest.TestCase):
 
         # Settle ONLY 6002 via the ledger -> ONLY faktura_6002.pdf moves to import/2026/11/!
         ledger_open = parse_ledger_pages([
-            "Tadega AB\nKundreskontralista\nPer datum 2026-11-18\n"
+            "Exempelbolaget AB\nKundreskontralista\nPer datum 2026-11-18\n"
             "100 Nordic Glas AB\n"
             "6001 2026-10-10 2026-11-10 SEK 1 200,00 1 200,00\n"
             "200 Svensk Åkeri AB\n"
@@ -335,7 +335,7 @@ class AutomaticImportUiTests(unittest.TestCase):
         ])
         apply_ledger_import(self.app.DB_PATH, ledger_open)
         ledger_after = parse_ledger_pages([
-            "Tadega AB\nKundreskontralista\nPer datum 2026-11-25\n"
+            "Exempelbolaget AB\nKundreskontralista\nPer datum 2026-11-25\n"
             "100 Nordic Glas AB\n"
             "6001 2026-10-10 2026-11-10 SEK 1 200,00 1 200,00\n"
             "300 Mälardalen Bygg AB\n"

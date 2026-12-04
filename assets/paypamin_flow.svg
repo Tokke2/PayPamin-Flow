@@ -2,7 +2,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="ppf-title ppf-desc">
   <title id="ppf-title">PayPamin Flow</title>
   <desc id="ppf-desc">Ett stiliserat fakturadokument som P-märke med en turkos bock för genomförd betalningspåminnelse på mörkblå bakgrund med ett turkost svep, ritat som ren vektor.</desc>
-  <metadata>Copyright © 2026 Rickard Längkvist. Skapare: Rickard Längkvist.</metadata>
+  <metadata>Copyright © 2026 PayPamin Flow. Skapare: PayPamin Flow.</metadata>
   <g id="brand-mark">
     <rect id="mark-plate" width="512" height="512" rx="116" fill="#0B2447"/>
     <path id="mark-sweep" d="M0 512V208A304 304 0 0 0 304 512Z" fill="#0E8C82"/>

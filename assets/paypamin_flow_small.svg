@@ -2,7 +2,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="ppf-title ppf-desc">
   <title id="ppf-title">PayPamin Flow</title>
   <desc id="ppf-desc">Förenklad variant för ikoner mellan 24 och 40 px: P-märke med bock på mörkblå bakgrund med ett turkost svep.</desc>
-  <metadata>Copyright © 2026 Rickard Längkvist. Skapare: Rickard Längkvist.</metadata>
+  <metadata>Copyright © 2026 PayPamin Flow. Skapare: PayPamin Flow.</metadata>
   <g id="brand-mark-small">
     <rect id="mark-plate" width="512" height="512" rx="112" fill="#0B2447"/>
     <path id="mark-sweep" d="M0 512V236A276 276 0 0 0 276 512Z" fill="#0E8C82"/>

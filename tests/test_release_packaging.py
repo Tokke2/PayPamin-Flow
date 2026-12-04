@@ -54,7 +54,7 @@ class ReleasePackagingTests(unittest.TestCase):
         self.assertIn("Du får inte ändra", licence)
         self.assertIn("utan skriftligt tillstånd", licence)
         self.assertIn("free of charge, both privately and commercially", licence)
-        self.assertIn("Rickard Längkvist", licence)
+        self.assertIn("PayPamin Flow", licence)
 
     def test_all_platforms_use_one_python_package(self):
         self.assertEqual(set(RELEASE_ASSET_NAMES.values()), {PYTHON_RELEASE_ASSET})

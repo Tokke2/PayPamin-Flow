@@ -253,8 +253,8 @@ class SettingsDialogTests(unittest.TestCase):
         self.build()
 
         entries = self.widgets("Entry")
-        self.assertEqual(len(entries), 5)
-        self.assertEqual(sorted(entry.text for entry in entries), ["5", "5", "5", "5", "5"])
+        self.assertEqual(len(entries), 8)
+        self.assertEqual(sorted(entry.text for entry in entries), ["", "", "", "5", "5", "5", "5", "5"])
 
     def test_fee_amounts_are_shown_as_fixed_and_have_no_entry_field(self):
         self.build()

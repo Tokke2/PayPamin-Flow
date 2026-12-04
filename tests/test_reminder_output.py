@@ -12,22 +12,22 @@ from test_database import load_headless_app
 
 class ReminderSubjectTests(unittest.TestCase):
     def test_two_description_lines_only_not_document_header(self):
-        text = ('Tadega AB\nFakturanummer: 9001\nBeskrivning\n'
-                'Avbetalning 3 pa Hummer H2 Limousine\nmed reg. DNG726 enligt avtal.\n'
-                'Tredje produktraden\nEO Enligt Ovan Tot\nBetalning sker till Tadega AB.\n')
+        text = ('Exempelbolaget AB\nFakturanummer: 9001\nBeskrivning\n'
+                'Avbetalning 3 pa Hummer H2 Limousine\nmed reg. ABC123 enligt avtal.\n'
+                'Tredje produktraden\nEO Enligt Ovan Tot\nBetalning sker till Exempelbolaget AB.\n')
         self.assertEqual(extract_reminder_subject(text),
-                         'Avbetalning 3 pa Hummer H2 Limousine med reg. DNG726 enligt avtal.')
+                         'Avbetalning 3 pa Hummer H2 Limousine med reg. ABC123 enligt avtal.')
         # Normal import still preserves more lines; only reminder subject is limited.
         self.assertIn('Tredje produktraden', parse_invoice_text(text)['note'])
 
     def test_flattened_legacy_footer_is_cut_without_completing_truncated_words(self):
-        text = 'Avbetalning 3 pa Hummer H2 Limousine med reg. DNG726 enligt avtal. EO Enligt Ovan Tot Betalning sker till Tadega AB. Swish 123'
+        text = 'Avbetalning 3 pa Hummer H2 Limousine med reg. ABC123 enligt avtal. EO Enligt Ovan Tot Betalning sker till Exempelbolaget AB. Swish 123'
         self.assertEqual(clean_reminder_subject(text),
-                         'Avbetalning 3 pa Hummer H2 Limousine med reg. DNG726 enligt avtal.')
+                         'Avbetalning 3 pa Hummer H2 Limousine med reg. ABC123 enligt avtal.')
 
     def test_explicit_description_stops_at_payment_instructions(self):
         self.assertEqual(extract_reminder_subject('Avser: Reparation motor\nSwish 123\nAnge fakturanumret'), 'Reparation motor')
-        self.assertEqual(clean_reminder_subject('Betalning sker till Tadega AB. Swish 123'), '')
+        self.assertEqual(clean_reminder_subject('Betalning sker till Exempelbolaget AB. Swish 123'), '')
         self.assertEqual(extract_reminder_subject('Faktura 123\nBankgiro 1234'), '')
 
     def test_numeric_columns_are_not_description_rows(self):

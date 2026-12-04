@@ -87,7 +87,7 @@ class ThunderbirdDraftTests(unittest.TestCase):
     def content(self):
         return {
             "recipients": ["first@example.com", "second@example.com"],
-            "bcc": "rl@tadega.com",
+            "bcc": "copy@example.test",
             "subject": "SV: Faktura 1001, kundens ärende",
             "body": "Hej!\n\nKundens text, med 'citat' och åäö.\nBifogad P2.",
         }
@@ -106,7 +106,7 @@ class ThunderbirdDraftTests(unittest.TestCase):
 
         self.assertEqual(message["X-Unsent"], "1")
         self.assertEqual(message["To"], "first@example.com, second@example.com")
-        self.assertEqual(message["Bcc"], "rl@tadega.com")
+        self.assertEqual(message["Bcc"], "copy@example.test")
         self.assertEqual(message["Subject"], self.content()["subject"])
         self.assertEqual(message.get_content_type(), "multipart/mixed")
         body = message.get_body(preferencelist=("plain",))

@@ -19,4 +19,4 @@ Thanks for considering a contribution to PayPamin Flow. See [`AGENTS.md`](AGENTS
 10. **Never open a pull request from an `arena/*` session branch.** Arena tracks the working branch through its pull request, so a temporary PR opened only to trigger CI closes the branch when the PR is closed. CI already runs the full Windows/macOS/Linux matrix on every push to `arena/**` (see `.github/workflows/build.yml`), so push and read the workflow run instead. `tests/test_ci_workflow.py` keeps that trigger in place.
 11. **Never swallow an exception silently.** `except ...: pass` fails the suite (`tests/test_quiet.py`). Call `quiet_faults.report_fault()` instead: expected teardown is then one warning in `app.log`, anything unexpected is an error with a traceback and reaches `errors.log`. Repeats are counted, not reprinted, so a callback that runs on every repaint stays readable.
 
-PayPamin Flow is created by Rickard Längkvist. Copyright © 2026 Rickard Längkvist.
+Copyright © 2026 PayPamin Flow.

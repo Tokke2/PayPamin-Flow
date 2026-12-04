@@ -195,14 +195,14 @@ Att betala 6 563,00"""
             "Fakturaadress\nLinde Material Handling AB\nBox 1063\n701 10 Örebro\n"
             "Artikel Benämning Antal Summa\n Vindrutebyte 1 st 5 000,00\n"
             "ATT BETALA 5 000,00 SEK\n"
-            "Postadress\nTadega AB\nStorgatan 1\n111 22 Stockholm"
+            "Postadress\nExempelbolaget AB\nStorgatan 1\n111 22 Stockholm"
         )
         self.assertEqual(parse_invoice_text(invoice)["customer"], "Linde Material Handling AB")
 
         no_customer_only_footer = (
             "TADEGA AB\nFaktura 7200\nFakturadatum 2026-11-01\nKundnr 841630700\n"
             "ATT BETALA 1 250,00 SEK\n"
-            "Postadress\nTadega AB\nStorgatan 1\n111 22 Stockholm"
+            "Postadress\nExempelbolaget AB\nStorgatan 1\n111 22 Stockholm"
         )
         self.assertEqual(parse_invoice_text(no_customer_only_footer)["customer"], "")
 
@@ -365,7 +365,7 @@ class MultiInvoicePdfTests(unittest.TestCase):
         try:
             page = doc.new_page(width=595, height=842)
             # Left column: metadata where label and value are separated across Y rows
-            page.insert_text((40, 80), "Tadega AB")
+            page.insert_text((40, 80), "Exempelbolaget AB")
             page.insert_text((40, 110), "Fakturanummer: 9505")
             page.insert_text((40, 130), "Fakturadatum: 2026-11-05")
             page.insert_text((40, 150), "Betalningsvillkor")
@@ -395,7 +395,7 @@ class MultiInvoicePdfTests(unittest.TestCase):
 
     def test_fortnox_stacked_column_headers_preserve_invoice_text(self):
         fortnox_text = (
-            "Tadega AB\n"
+            "Exempelbolaget AB\n"
             "Faktura 6480\n"
             "Kund:\n"
             "Svenssons Åkeri AB\n"

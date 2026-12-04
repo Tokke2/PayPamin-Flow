@@ -93,13 +93,13 @@ class FeeModelTests(unittest.TestCase):
         self.app.set_setting("interest", "99")
         self.assertEqual(self.app.current_reminder_terms(60.0)["interest_rate"], 23.0)
 
-    def test_a_stored_interest_setting_is_removed_at_start(self):
+    def test_a_stored_interest_setting_is_preserved_but_not_used(self):
         with self.app.connect() as db:
             db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('interest','23')")
         self.app.init_db()
-        self.assertEqual(self.app.setting("interest"), "")
+        self.assertEqual(self.app.setting("interest"), "23")
 
-    def test_obsolete_fee_settings_are_removed_from_the_database(self):
+    def test_obsolete_fee_settings_are_preserved_but_not_used(self):
         with self.app.connect() as db:
             db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('fee','150')")
             db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('compensation','999')")
@@ -111,7 +111,7 @@ class FeeModelTests(unittest.TestCase):
                 "SELECT key FROM settings WHERE key IN ('fee','compensation','fee_locked','interest')"
             )]
             p1_days = db.execute("SELECT value FROM settings WHERE key='p1_days'").fetchone()["value"]
-        self.assertEqual(left, [])
+        self.assertEqual(set(left), {"fee","compensation","fee_locked","interest"})
         self.assertEqual(p1_days, "5")
 
     def test_consumer_invoice_gets_sixty_kronor(self):
@@ -366,7 +366,7 @@ class FeeModelChoiceTests(unittest.TestCase):
         self.assertEqual(self.app.reminder_fee_for(self.invoice()), 60.0)
         self.assertEqual(self.app.reminder_fee_for(self.invoice("business", "MODEL-2")), 450.0)
 
-    def test_existing_install_switches_once_without_changing_reminder_history(self):
+    def test_existing_install_preserves_model_and_reminder_history(self):
         self.app.set_setting("fee_model", "per_reminder")
         row = self.invoice()
         snapshot = self.app.capture_p1_snapshot(row, 150.0, "2026-02-01")
@@ -374,7 +374,7 @@ class FeeModelChoiceTests(unittest.TestCase):
             db.execute("UPDATE invoices SET p1_date='2026-02-01',p1_snapshot=?,paid=100 WHERE id=?", (snapshot,row["id"]))
             db.execute("DELETE FROM settings WHERE key='payment_terms_60_450_23'")
         self.app.init_db()
-        self.assertEqual(self.app.current_fee_model(), "statutory")
+        self.assertEqual(self.app.current_fee_model(), "per_reminder")
         with self.app.connect() as db:
             saved = db.execute("SELECT * FROM invoices WHERE id=?", (row["id"],)).fetchone()
         self.assertEqual(saved["p1_snapshot"], snapshot)
