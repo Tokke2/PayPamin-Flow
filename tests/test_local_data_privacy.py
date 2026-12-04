@@ -59,9 +59,9 @@ class LocalDataPrivacyTests(unittest.TestCase):
 
     def test_short_public_docs_keep_donations(self):
         root = Path(__file__).resolve().parents[1]
-        text = (root/'README.md').read_text()
+        text = (root/'README.md').read_text(encoding="utf-8")
         self.assertLess(len(text.splitlines()),30)
         self.assertIn('paypal.me/',text)
         self.assertIn('ko-fi.com/',text)
         self.assertIn('Swish',text)
-        self.assertIn('def show_donations(', (root/'paypamin_flow.py').read_text())
+        self.assertIn('def show_donations(', (root/'paypamin_flow.py').read_text(encoding="utf-8"))
