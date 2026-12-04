@@ -745,7 +745,7 @@ def _preflight_target_writable(target_root: Path) -> None:
 
 
 def _remove_backup_artifacts(target_root: Path | None) -> None:
-    """Remove leftover temporary or .bak backup files inside the app directory."""
+    """Remove only updater-owned replacement temporaries, never arbitrary backups."""
     if target_root is None or not target_root.is_dir():
         return
     try:
@@ -753,7 +753,7 @@ def _remove_backup_artifacts(target_root: Path | None) -> None:
             folders[:] = [folder for folder in folders if not folder.startswith(".") and folder not in {"import", "export", "svg"}]
             base = Path(current)
             for name in files:
-                if name.endswith(".bak") or name.startswith(".paypamin-update-"):
+                if name.startswith(".paypamin-update-"):
                     candidate = base / name
                     if not candidate.is_symlink():
                         try:

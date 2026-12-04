@@ -422,7 +422,7 @@ class DownloadRetryTests(unittest.TestCase):
             )
             self.assertEqual(removed, 1)
             self.assertFalse(staging.exists())
-            self.assertFalse((root / "leftover.py.bak").exists())
+            self.assertTrue((root / "leftover.py.bak").exists())
 
 
 if __name__ == "__main__":

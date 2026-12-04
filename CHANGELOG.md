@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.17
+
+- Publish concise current-version release notes, complete Python update ZIP, checksum and per-file manifest. Verify uploaded ZIP contents, manifest, checksums and build identity against the tested source archive; reject duplicate/unsafe paths, symlinks, unexpected files and executable build stamps. Exclude transient CI release notes from application packages.
+- Recover syntax/encoding-damaged JSON mirror journals only after checking the read-only database integrity/schema and preserving an exact diagnostic copy. Preserve invoices and stored events, refuse unknown formats, I/O errors, oversized journals and damaged databases. Original imports are not auto-repaired; history unique to a damaged mirror may need manual recovery.
+- Keep resolved-error fingerprints while their incident remains in scanned logs, preventing resolved errors from reappearing after 30 days. Preserve tombstones on source-read failures; continue pruning old unreferenced resolutions.
+- Do not delete arbitrary .bak files when cleaning an installation. Completed updater-owned staging backups still follow the existing acknowledgement cleanup. Reject source symlinks during release packaging.
+
 ## 0.7.16
 
 - Count P1/P2/post-P2 wait intervals and new reminder payment deadlines in Swedish banking days, excluding weekends, public holidays and bank-free eves throughout the period, not just at the final date. Settings and defaults explicitly label banking days.

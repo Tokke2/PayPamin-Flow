@@ -14,6 +14,10 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Journalexporten avbröts: spegeljournalen är en symbolisk länk.": "Journal export refused: mirror is a symbolic link.",
+    "Journalåterställningen avbröts: databasens integritetskontroll misslyckades.": "Journal recovery refused: database integrity check failed.",
+    "Journalåterställningen avbröts: databasen saknar obligatoriska tabeller.": "Journal recovery refused: incomplete database.",
+    "Journalåterställningen avbröts: journalen ändrades under återställningen.": "Journal recovery refused: journal changed during recovery.",
     "Bankdagar efter förfallodatum till P1": "Banking days after due date to P1",
     "Bankdagar efter P1 till P2": "Banking days after P1 to P2",
     "Bankdagar efter P2 till Kronofogden-granskning": "Banking days after P2 to Kronofogden review",

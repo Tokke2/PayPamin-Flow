@@ -1,20 +1,9 @@
 #!/usr/bin/env python3
-"""Rewrite the description of a release that carries the source code.
+"""Refresh concise release notes and identify matching source/package artifacts.
 
-The release has no uploaded files any more: GitHub generates a source archive
-for the tag, and that archive is what the app updates from. The page therefore
-describes the commit, not a ZIP - and it must say when the tag last moved,
-because GitHub keeps showing the release's original publication date while the
-code underneath is replaced.
-
-The block is delimited so it can be replaced instead of appended:
-
-    <!-- release -->
-    ...
-    <!-- /release -->
-
-Everything outside the markers is kept byte for byte, so hand-written release
-notes survive every refresh.
+The managed metadata block is replaced idempotently; handwritten notes outside
+it are preserved. New releases get only this version's notes, not accumulated
+claims from all previous releases.
 """
 from __future__ import annotations
 
@@ -65,28 +54,22 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-### Nyheter i denna version
-- **Bankdagar genom hela väntetiden**: P1, P2, tiden efter P2 och betalningsfristen på nya påminnelser räknar inte lördagar, söndagar, svenska helgdagar eller bankfria aftnar. Fredag + 3 bankdagar blir onsdag, inte måndag.
-- **Samma betalningsfrist överallt**: Nytt beräkningssätt sparas i påminnelsens villkor och används i PDF, mejl och omutskrift. Äldre snapshots behåller sina tidigare betalningsfrister. P2 inväntar även den frist som sparats på P1.
-- **Tydliga inställningar**: Väntetider och betalningsfrist är märkta bankdagar. Fakturornas ursprungliga förfallodatum och avtalade fakturavillkor ändras inte.
-- **P2 lägger till 150 kr i avtalsmodellen**: P1 debiterar 150 kr och en ny P2 ytterligare 150 kr, totalt 300 kr. PDF, mejl, bekräftelse, journal och avgiftskolumn/export använder samma avgiftsdelar. Den lagstadgade modellen debiteras fortfarande en gång per fordran.
-- **Alltid 23 % på nya påminnelser**: Fast avtalsränta per år, oavsett äldre inställningsvärden. Ingen upplupen ränta läggs till beloppet.
-- **Historik bevaras**: Tidigare P2 utan avgiftsdelar behåller sitt gamla totalbelopp. Omutskrift eller ändrad logotyp skapar ingen ny avgift. Misslyckad PDF-generering registrerar inte en ny debitering.
-- **Öppna och hitta skapad PDF**: Visning i PDF-läsare och filhanterare samt originalets två första beskrivningsrader från 0.7.14 finns kvar.
-- **Fungerande hantering av aktiva fel**: Rättat detaljvisning och markering av valda fel, skärmanpassade knappar och horisontell tabellrullning. Fel raderas inte på grund av ålder.
-- **Verifierad automatisk felåterhämtning för uppdateringshämtning**: Ett lyckat återförsök rensar bara tidigare märkta hämtningsfel för samma operation. Andra fel bevaras.
-- **Skarpare logotyp vid extrem DPI**: Nya 2048 px skärmoriginal från befintlig vektor används bara när 1024 px inte räcker. Redigerbara tryckvektorer finns kvar.
-- **Automatisk omstart även efter godkända tilläggsuppdateringar**: Väntar på öppna dialoger och bekräftad start av den nya processen. Ingen konsol visas.
-- **Tre aktiva loggar även vid storleksrotation**: Rotationer går direkt till datumarkiv efter att aktiva fel säkrats. Oförändrad samlad fellogg skrivs inte om i onödan.
-- **Kryssruta i Redigera kund**: Ikryssad Företagskund betyder företag, avmarkerad betyder privatperson. Valet sparas på kunden och förväljs för kommande fakturor och PDF-importer.
-- **Daglig automatisk uppdatering kl. 00:00**: Lokal tid, en uppsamlingskontroll efter missad körning och inget nytt nätverksanrop vid varje omstart samma dag.
-- **Skärmanpassad PDF-granskning med begränsat minne**: Omskalas direkt från PDF vid fönsterändring, upprepad identisk rendering hoppas över och bildstorleken begränsas till 12 megapixel. Ingen PNG-komprimering/base64-kopia behövs vid visning.
-- **Kundtyp sparas på kunden**: Välj Privatperson eller Företag direkt under kundnamnet när en faktura skapas. Valet förväljs på nästa faktura och vid PDF-import för samma kund. Äldre fakturor och P1/P2-historik ändras inte.
-- **Nya standardvillkor**: 60 kr påminnelseavgift för privatkunder och 450 kr lagstadgad förseningsersättning för företagskunder. Befintliga installationer växlas automatiskt till den lagstadgade modellen en gång, utan att ändra sparad P1/P2-historik.
-- **23 % årlig dröjsmålsränta som avtalsvillkor**: Visas i inställningarna och på nya påminnelser. Avtal krävs; villkoret gäller inte retroaktivt. Appen beräknar inte upplupen ränta och lägger inte till något räntebelopp i totalsumman.
-- **Förbättrad avläsning av kundnamn vid PDF-import**: Läser automatiskt av kundnamn från svenska och engelska faktura-PDF:er (Fortnox, Cabas, Visma m.fl.) inklusive fönsterkuvert i tvåkolumnslayout, `Box`/`Postbox`/`FE`-adresser, `c/o`-rader, gårds-/byadresser utan gatunummer samt väljer `Fakturaadress` framför `Leveransadress` och avsändarens sidfot.
-- **Spara fakturor som klump-PDF eller enskilda PDF:er i `import/`**: En PDF med flera olika fakturor delas automatiskt upp (1 faktura per sida om inget annat anges) och totalimporteras direkt.
-- **Automatisk års-/månadsarkivering & reskontraexport**: Betalda reskontrafakturor flyttas till `import/ÅÅÅÅ/MM/` och reskontran kan exporteras till `.csv` och liggande A4-`.pdf`.
+### Nytt i denna version
+- **Självläkande JSON-spegeljournal**: Vid trasig JSON-syntax eller teckenkodning sparas originalfilen innan spegeln byggs om från en integritetskontrollerad SQLite-databas. Skadad databas, okända format och importfiler repareras inte automatiskt. Historik som bara fanns i den skadade spegeln kan kräva manuell återvinning.
+- **Verifierat komplett uppdateringspaket**: Publicerar programpaket, SHA-256 och fillista. Releasekontrollen jämför varje programfil i paketet med källkodsarkivet från den testade commiten, inklusive byggidentiteten.
+- **Stabilare fellogg**: Åtgärdade fel återkommer inte efter 30 dagar bara för att samma incident ligger kvar i källoggen. Nya incidenter visas fortfarande.
+- **Säkrare uppdateringsstädning**: Tar inte längre bort godtyckliga .bak-filer ur installationsmappen. Uppdaterarens egna kvitterade temporära säkerhetskopior städas som tidigare.
+
+### Ladda ned och uppdatera
+- **PayPamin-Flow-Python.zip**: Alla programfiler, startfiler för Windows/macOS/Linux, ikoner och resurser. Befintlig Python och beroenden krävs; ingen ny Python installeras i smyg.
+- **PayPamin-Flow-Python.zip.sha256**: Kontrollsumma för ZIP-filen.
+- **PayPamin-Flow-Python.manifest.json**: Fillista, SHA-256 per programfil och byggidentitet.
+- **Source code (zip/tar.gz)**: Hela versionsmärkta Git-källan, inklusive tester och dokumentation.
+
+Uppdatera i appen via **Hjälp → Sök efter uppdateringar**. Fakturor, betalningar,
+original-PDF:er och historiska påminnelsebelopp ändras inte av denna uppdatering.
+Kontrollsummor upptäcker filskillnader; de är inte en oberoende digital signatur.
+Äldre versionsnyheter finns i CHANGELOG.md i källkodsarkivet.
 """
 
 

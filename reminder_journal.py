@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import shutil
 import sqlite3
@@ -19,7 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from app_info import APP_NAME, APP_VERSION
+from app_info import APP_NAME, APP_SLUG, APP_VERSION
 from customer_contacts import (
     EmailAddressError, ensure_customer_contact_schema, normalize_customer_key,
     normalize_email_addresses,
@@ -244,10 +245,29 @@ def export_journal(database_path, journal_path, *, now: datetime | None = None) 
     journal_path = Path(journal_path)
     if not database_path.is_file():
         raise JournalError(_("Databasen saknas: {path}", path=database_path))
-    previous = _read_json(journal_path) if journal_path.is_file() else {}
+    if journal_path.is_symlink():
+        raise JournalError(_("Journalexporten avbröts: spegeljournalen är en symbolisk länk."))
+    # Heal only syntax/encoding corruption in this derived mirror. Unknown
+    # formats, oversized journals, I/O errors and import files are never healed.
+    damaged = None
+    previous = {}
+    if journal_path.is_file():
+        try:
+            previous = _read_json(journal_path)
+        except JournalError as exc:
+            if not isinstance(exc.__cause__, (json.JSONDecodeError, UnicodeError)):
+                raise
+            damaged = journal_path.read_bytes()
     try:
-        with closing(sqlite3.connect(database_path)) as db:
+        # Read-only mode prevents accidental database creation or repair.
+        with closing(sqlite3.connect(database_path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
             db.row_factory = sqlite3.Row
+            db.execute("BEGIN")  # One consistent read snapshot across all tables.
+            if damaged is not None:
+                if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                    raise JournalError(_("Journalåterställningen avbröts: databasens integritetskontroll misslyckades."))
+                if not all(_table_exists(db, table) for table in ("invoices", "settings", "reminder_events")):
+                    raise JournalError(_("Journalåterställningen avbröts: databasen saknar obligatoriska tabeller."))
             invoices = _rows(db, "invoices")
             settings = {
                 str(row["key"]): str(row["value"])
@@ -287,7 +307,24 @@ def export_journal(database_path, journal_path, *, now: datetime | None = None) 
         raise
     except (OSError, sqlite3.Error) as exc:
         raise JournalError(_("JSON-journalen kunde inte exporteras: {error}", error=exc)) from exc
-    return _write_payload(journal_path, payload)
+    if damaged is not None:
+        # Preserve evidence BEFORE replacing anything. A failed copy or changed
+        # mirror stops recovery. Never rotate/delete these diagnostic originals.
+        if journal_path.read_bytes() != damaged:
+            raise JournalError(_("Journalåterställningen avbröts: journalen ändrades under återställningen."))
+        descriptor, name = tempfile.mkstemp(prefix=journal_path.name + ".damaged-", suffix=".json", dir=journal_path.parent)
+        with os.fdopen(descriptor, "wb") as backup:
+            backup.write(damaged)
+            backup.flush()
+            os.fsync(backup.fileno())
+        logging.getLogger(APP_SLUG).warning(
+            "Damaged JSON mirror preserved at %s; rebuilding from checked SQLite. "
+            "History unique to the damaged mirror may require manual recovery.", name,
+        )
+    result = _write_payload(journal_path, payload)
+    if damaged is not None:
+        logging.getLogger(APP_SLUG).info("JSON mirror recovery completed: %s", journal_path)
+    return result
 
 
 def record_reminder(

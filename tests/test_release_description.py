@@ -1,10 +1,7 @@
-"""The release page must describe the source archive, not a vanished ZIP.
+"""Release metadata refreshes idempotently without deleting handwritten notes.
 
-The release carries the code at its tag: GitHub generates the archive itself,
-so no file is uploaded and none can go stale. What *can* go stale is the text
-on the page - GitHub keeps showing the release's original publication date while
-the tag underneath moves - so the block is rewritten from the tag's commit and
-everything outside the markers is kept exactly as it was written by hand.
+New release descriptions explain both source and update downloads, without
+accumulating every old version's feature list.
 """
 import sys
 import unittest
@@ -17,6 +14,16 @@ import release_description as description  # noqa: E402
 
 
 class PackageBlockTests(unittest.TestCase):
+    def test_default_notes_are_current_and_describe_every_download(self):
+        notes = description.DEFAULT_NOTES.format(version="0.7.17")
+        self.assertIn("PayPamin Flow 0.7.17", notes)
+        self.assertIn("manifest.json", notes)
+        self.assertIn(".zip.sha256", notes)
+        self.assertIn("Source code", notes)
+        self.assertIn("CHANGELOG.md", notes)
+        self.assertNotIn("Förbättrad avläsning av kundnamn", notes)
+        self.assertLess(len(notes.splitlines()), 25)
+
     def test_the_block_names_the_commit_and_the_date(self):
         block = description.package_block("0123456789abcdef", "v0.6.0", built="2026-11-19")
         self.assertIn("källkoden", block)

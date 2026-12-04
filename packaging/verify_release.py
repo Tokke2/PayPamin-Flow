@@ -11,7 +11,7 @@ pushed:
 
 * the tag resolves to that exact commit,
 * the page names that commit,
-* the release has no uploaded files left (the archive *is* the release),
+* the update ZIP, checksum and manifest match the tested source and identity,
 * the archive GitHub generates can be downloaded, wraps a single
   ``PayPamin-Flow-<version>`` folder, and every file in it is byte-for-byte the
   file in the checkout.
@@ -24,6 +24,9 @@ moves, so the download is retried before the job is allowed to fail.
 from __future__ import annotations
 
 import argparse
+import ast
+import hashlib
+import stat
 import io
 import json
 import subprocess
@@ -38,11 +41,12 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app_info import APP_VERSION, PYTHON_RELEASE_ASSET, is_python_package_file  # noqa: E402
+from app_info import (APP_NAME, APP_VERSION, PYTHON_RELEASE_ASSET, PYTHON_RELEASE_MANIFEST,
+                      fingerprint_package_files, is_python_package_file)  # noqa: E402
 from update_installer import source_archive_root  # noqa: E402
 
 ARCHIVE_URL = "https://github.com/{repository}/archive/refs/tags/{tag}.zip"
-EXPECTED_RELEASE_ASSETS = frozenset({PYTHON_RELEASE_ASSET, f"{PYTHON_RELEASE_ASSET}.sha256"})
+EXPECTED_RELEASE_ASSETS = frozenset({PYTHON_RELEASE_ASSET, f"{PYTHON_RELEASE_ASSET}.sha256", PYTHON_RELEASE_MANIFEST})
 RETRY_ATTEMPTS = 8
 RETRY_DELAY_SECONDS = 10.0
 
@@ -103,7 +107,10 @@ def latest_release_page(repository: str, api=None) -> dict:
 def _download(url: str, timeout: float = 60.0) -> bytes:
     request = Request(url, headers={"User-Agent": "PayPamin-Flow-release-check"})
     with urlopen(request, timeout=timeout) as response:  # noqa: S310 - fixed host
-        return response.read()
+        payload = response.read(100 * 1024 * 1024 + 1)
+        if len(payload) > 100 * 1024 * 1024:
+            raise OSError("Release artifact exceeds download size limit")
+        return payload
 
 
 def read_archive(payload: bytes) -> tuple[str, dict[str, bytes]]:
@@ -165,6 +172,69 @@ def _fetch_archive(
         if attempt < attempts:
             sleep(delay)
     return b"", last or "no response"
+
+
+def verify_update_assets(package: bytes, checksum: bytes, manifest_bytes: bytes,
+                         source_files: dict[str, bytes], *, commit: str,
+                         version: str, release_id: str) -> list[str]:
+    """Verify the downloaded update ZIP against the tested source archive.
+
+    The manifest is not a signature: verify it against source bytes as well as
+    checking internal consistency, filenames, duplicates and build identity.
+    Never extract or execute code from the downloaded package.
+    """
+    try:
+        expected_checksum = f"{hashlib.sha256(package).hexdigest()}  {PYTHON_RELEASE_ASSET}"
+        if checksum.decode('ascii').strip() != expected_checksum:
+            raise ValueError('ZIP checksum mismatch')
+        manifest = json.loads(manifest_bytes)
+        expected = {name: hashlib.sha256(data).hexdigest()
+                    for name, data in source_files.items()
+                    if is_python_package_file(name) and name != 'build_info.py'}
+        if (not isinstance(manifest, dict) or manifest.get('format') != 1
+                or manifest.get('application') != APP_NAME
+                or manifest.get('version') != version
+                or str(manifest.get('release_id')) != str(release_id)
+                or manifest.get('commit') != commit
+                or manifest.get('files') != expected
+                or manifest.get('package_fingerprint') != fingerprint_package_files(expected)):
+            raise ValueError('Manifest differs from tested source or release identity')
+        with zipfile.ZipFile(io.BytesIO(package)) as archive:
+            infos = archive.infolist()
+            names = [item.filename for item in infos]
+            if len(names) != len(set(names)):
+                raise ValueError('Duplicate ZIP paths')
+            if set(names) != set(expected) | {'build_info.py'}:
+                raise ValueError('ZIP file list differs from tested source')
+            for info in infos:
+                if (info.is_dir() or not is_python_package_file(info.filename)
+                        or stat.S_ISLNK(info.external_attr >> 16)
+                        or info.file_size > 100 * 1024 * 1024):
+                    raise ValueError('Unsafe ZIP member')
+            if sum(info.file_size for info in infos) > 250 * 1024 * 1024:
+                raise ValueError('Unpacked ZIP exceeds size limit')
+            for name in expected:
+                if archive.read(name) != source_files[name]:
+                    raise ValueError(f'ZIP source mismatch: {name}')
+            tree = ast.parse(archive.read('build_info.py').decode('utf-8'))
+            stamp = {}
+            for node in tree.body:
+                if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                    continue
+                if not (isinstance(node, ast.Assign) and len(node.targets) == 1
+                        and isinstance(node.targets[0], ast.Name)
+                        and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)):
+                    raise ValueError('Unexpected executable build stamp')
+                key = node.targets[0].id
+                if key in stamp:
+                    raise ValueError('Duplicate build stamp field')
+                stamp[key] = node.value.value
+            if stamp != {'APP_RELEASE_ID': str(release_id), 'APP_RELEASE_COMMIT': commit,
+                         'APP_PACKAGE_FINGERPRINT': fingerprint_package_files(expected)}:
+                raise ValueError('ZIP build identity mismatch')
+    except (ValueError, TypeError, UnicodeError, SyntaxError, zipfile.BadZipFile, KeyError, OSError, RuntimeError) as exc:
+        return [f'Uppdateringspaketet kunde inte verifieras: {exc}']
+    return []
 
 
 def verify(
@@ -263,6 +333,23 @@ def verify(
         problems.append(
             f"Arkivet skiljer sig från commit {commit[:7]} i {len(differences)} fil(er): {shown}{more}."
         )
+    if release and EXPECTED_RELEASE_ASSETS <= asset_names:
+        artifacts = {}
+        for name in sorted(EXPECTED_RELEASE_ASSETS):
+            data, error = _fetch_archive(
+                f"https://github.com/{repository}/releases/download/{tag}/{name}",
+                attempts=attempts, delay=delay, fetch=fetch, sleep=sleep,
+            )
+            if not data:
+                problems.append(f"Releasefilen {name} gick inte att hämta ({error}).")
+            else:
+                artifacts[name] = data
+        if len(artifacts) == len(EXPECTED_RELEASE_ASSETS):
+            problems.extend(verify_update_assets(
+                artifacts[PYTHON_RELEASE_ASSET], artifacts[f"{PYTHON_RELEASE_ASSET}.sha256"],
+                artifacts[PYTHON_RELEASE_MANIFEST], files, commit=commit,
+                version=version, release_id=str(release.get('id') or ''),
+            ))
     return problems
 
 

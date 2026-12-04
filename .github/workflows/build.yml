@@ -68,7 +68,8 @@ jobs:
   refresh-release-files:
     name: Point the release at the branch's code
     # The release *is* the source code at its tag: GitHub generates the archive
-    # itself, so there is nothing to upload and the two can never disagree.
+    # itself. Also publish a Python update ZIP, checksum and per-file manifest;
+    # the verification step compares these uploaded files to the source archive.
     # Every push to a working branch moves the tag to that commit, which makes
     # the release carry the newest code; the app updates from that archive.
     # main is deliberately not a source: the work is never merged, so a
@@ -126,7 +127,7 @@ jobs:
               -F prerelease=false \
               -f make_latest=true > /dev/null
           fi
-          # Build and attach PayPamin-Flow-Python.zip + .sha256 so existing 0.6.0
+          # Build and attach the complete Python ZIP, checksum and manifest so old
           # installations (e.g. b2f6ac48f496) can self-update directly in-app
           # without manual download.
           python packaging/package_release.py \
@@ -139,6 +140,7 @@ jobs:
             if gh release upload "$tag" \
               release-assets/PayPamin-Flow-Python.zip \
               release-assets/PayPamin-Flow-Python.zip.sha256 \
+              release-assets/PayPamin-Flow-Python.manifest.json \
               --clobber --repo "$REPOSITORY"; then
               break
             fi

@@ -641,3 +641,26 @@ avgiftsberäkningen, totalsummorna eller redan skapade PDF:er.
   utan slutdagsjustering. PDF, mejl och omutskrift följer sparat beräkningssätt.
 - Fakturans ursprungliga förfallodatum, avtalade fakturavillkor, anmärkningstid,
   avgifter och ränta ändras inte av detta. Ingenting skickas automatiskt.
+
+### Stabilitet, självläkning och komplett release (0.7.17)
+
+- Releasesidan visar denna versions ändringar i stället för en växande lista
+  av äldre nyheter. Äldre releaser och hela historiken behålls.
+- `PayPamin-Flow-Python.zip` innehåller alla programfiler, resurser och startfiler
+  för Windows/macOS/Linux. Det är inte en fristående Python-runtime. Hela Git-källan,
+  inklusive tester, finns som **Source code**. Även SHA-256 och
+  `PayPamin-Flow-Python.manifest.json` publiceras. Releasekontrollen jämför varje
+  programfil med källkodsarkivet och kontrollerar byggidentiteten utan att köra
+  nedladdad kod. Kontrollsummor är inte en oberoende digital signatur.
+- Vid JSON-syntax-/kodningsfel i appens spegeljournal kan nästa export eller
+  schemalagda journalbackup automatiskt bygga om spegeln från SQLite. Först
+  kontrolleras databasen i skrivskyddat läge och den skadade filen sparas oförändrad
+  som `reminder_journal.json.damaged-*.json` bredvid journalen. Händelsen loggas.
+  Dessa diagnostikkopior raderas inte automatiskt. Historik som endast fanns i
+  den skadade spegeln kan kräva manuell återvinning.
+- Okända journalformat, importfiler, läsfel och skadade databaser repareras inte
+  automatiskt. Fakturor, betalningar, original-PDF:er och sparade påminnelsebelopp
+  ändras inte av självläkningen. Det är inte en generell lösning på alla fel.
+- Åtgärdade fel förblir åtgärdade även efter 30 dagar så länge samma incident
+  finns kvar i källoggen. Nya fel döljs inte. Uppdateringsstädning tar inte längre
+  bort godtyckliga `.bak`-filer ur installationsmappen.

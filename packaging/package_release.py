@@ -28,11 +28,17 @@ from app_info import (
 def package_files(source: Path) -> list[Path]:
     candidates = []
     for path in source.iterdir():
+        if is_python_package_file(path.name) and path.is_symlink():
+            raise ValueError(f"Symlink is not allowed in release package: {path.name}")
         if path.is_file() and is_python_package_file(path.name):
             candidates.append(path)
     for folder in (source / "assets", source / "packaging"):
+        if folder.is_symlink():
+            raise ValueError(f"Symlink is not allowed in release package: {folder.name}")
         if folder.is_dir():
             for path in folder.rglob("*"):
+                if path.is_symlink():
+                    raise ValueError(f"Symlink is not allowed in release package: {path}")
                 relative = path.relative_to(source).as_posix()
                 if path.is_file() and is_python_package_file(relative):
                     candidates.append(path)

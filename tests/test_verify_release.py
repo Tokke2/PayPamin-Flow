@@ -7,10 +7,13 @@ GitHub's answers and the archive so every one of those cases has to be caught,
 and so a slow codeload gets a retry instead of a false alarm.
 """
 import io
+import hashlib
+import json
 import sys
 import unittest
 import zipfile
 from pathlib import Path
+from app_info import fingerprint_package_files
 from tempfile import TemporaryDirectory
 from unittest import mock
 from urllib.error import HTTPError, URLError
@@ -22,11 +25,11 @@ import verify_release as verification  # noqa: E402
 
 COMMIT = "cef8317e515dd32845ec8315f7ff0916aa583a91"
 OTHER = "b2f6ac4aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-TAG = "v0.7.16"
+TAG = "v0.7.17"
 REPOSITORY = "Tokke2/PayPamin-Flow"
 
 
-def make_archive(files, root="PayPamin-Flow-0.7.16"):
+def make_archive(files, root="PayPamin-Flow-0.7.17"):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         for name, content in files.items():
@@ -35,7 +38,7 @@ def make_archive(files, root="PayPamin-Flow-0.7.16"):
 
 
 FILES = {
-    "app_info.py": "APP_VERSION = \"0.7.16\"\n",
+    "app_info.py": "APP_VERSION = \"0.7.17\"\n",
     "paypamin_flow.py": "print('hej')\n",
     "tests/test_smoke.py": "pass\n",
 }
@@ -53,6 +56,21 @@ class ReleaseVerificationTests(unittest.TestCase):
             # fixture would differ from the archive for the wrong reason.
             target.write_bytes(content.encode("utf-8"))
         self.payload = make_archive(FILES)
+        hashes = {name: hashlib.sha256(content.encode()).hexdigest()
+                  for name, content in FILES.items() if verification.is_python_package_file(name)}
+        fingerprint = fingerprint_package_files(hashes)
+        stamp = (f'APP_RELEASE_ID = "444043893"\nAPP_RELEASE_COMMIT = "{COMMIT}"\n'
+                 f'APP_PACKAGE_FINGERPRINT = "{fingerprint}"\n')
+        self.package = make_archive({**{name: FILES[name] for name in hashes}, 'build_info.py': stamp}, root='')
+        self.artifacts = {
+            "PayPamin-Flow-Python.zip": self.package,
+            "PayPamin-Flow-Python.zip.sha256": f"{hashlib.sha256(self.package).hexdigest()}  PayPamin-Flow-Python.zip\n".encode(),
+            "PayPamin-Flow-Python.manifest.json": json.dumps({
+                'format': 1, 'application': 'PayPamin Flow', 'version': '0.7.17',
+                'release_id': '444043893', 'commit': COMMIT,
+                'package_fingerprint': fingerprint, 'files': hashes,
+            }).encode(),
+        }
 
     def api(
         self,
@@ -85,6 +103,7 @@ class ReleaseVerificationTests(unittest.TestCase):
                 [
                     {"name": "PayPamin-Flow-Python.zip"},
                     {"name": "PayPamin-Flow-Python.zip.sha256"},
+                    {"name": "PayPamin-Flow-Python.manifest.json"},
                 ]
                 if assets is None
                 else assets
@@ -107,7 +126,8 @@ class ReleaseVerificationTests(unittest.TestCase):
             commit=commit,
             checkout=self.checkout,
             api=api or self.api(),
-            fetch=fetch or (lambda url: self.payload),
+            fetch=lambda url: (self.artifacts[url.rsplit('/', 1)[-1]] if '/releases/download/' in url
+                               else (fetch(url) if fetch else self.payload)),
             sleep=lambda _seconds: None,
             **kwargs,
         )
@@ -139,6 +159,7 @@ class ReleaseVerificationTests(unittest.TestCase):
                 assets=[
                     {"name": "PayPamin-Flow-Python.zip"},
                     {"name": "PayPamin-Flow-Python.zip.sha256"},
+                    {"name": "PayPamin-Flow-Python.manifest.json"},
                     {"name": "PayPamin-Flow-Windows.zip"},
                 ]
             )
@@ -226,6 +247,61 @@ class ReleaseVerificationTests(unittest.TestCase):
         problems = self.verify(api=boom, fetch=boom, commit="")
         self.assertEqual(len(problems), 1)
         self.assertIn("Ingen commit", problems[0])
+
+    def artifact_problems(self, package=None, checksum=None, manifest=None):
+        return verification.verify_update_assets(
+            self.package if package is None else package,
+            self.artifacts['PayPamin-Flow-Python.zip.sha256'] if checksum is None else checksum,
+            self.artifacts['PayPamin-Flow-Python.manifest.json'] if manifest is None else manifest,
+            {name: content.encode() for name, content in FILES.items()},
+            commit=COMMIT, version='0.7.17', release_id='444043893',
+        )
+
+    def test_uploaded_assets_are_verified_against_source_not_just_each_other(self):
+        self.assertEqual(self.artifact_problems(), [])
+        self.assertTrue(self.artifact_problems(checksum=b'0' * 64))
+        manifest = json.loads(self.artifacts['PayPamin-Flow-Python.manifest.json'])
+        for key, bad in (('commit', OTHER), ('release_id', '999'), ('version', '0.0.0'),
+                         ('package_fingerprint', 'a' * 64), ('files', {})):
+            changed = dict(manifest, **{key: bad})
+            with self.subTest(key=key):
+                self.assertTrue(self.artifact_problems(manifest=json.dumps(changed).encode()))
+        self.assertTrue(self.artifact_problems(manifest=b'[]'))
+        self.assertTrue(self.artifact_problems(manifest=b'{'))
+
+    def repack(self, changes=None, omit=(), duplicate=False, link=False):
+        with zipfile.ZipFile(io.BytesIO(self.package)) as archive:
+            files = {name: archive.read(name) for name in archive.namelist() if name not in omit}
+        files.update(changes or {})
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, 'w') as archive:
+            for name, data in files.items():
+                if link and name == 'app_info.py':
+                    info = zipfile.ZipInfo(name)
+                    info.external_attr = 0o120777 << 16
+                    archive.writestr(info, data)
+                else:
+                    archive.writestr(name, data)
+            if duplicate:
+                archive.writestr('app_info.py', files['app_info.py'])
+        package = output.getvalue()
+        checksum = f'{hashlib.sha256(package).hexdigest()}  PayPamin-Flow-Python.zip'.encode()
+        return package, checksum
+
+    def test_correct_checksum_does_not_hide_missing_changed_or_unsafe_zip_members(self):
+        cases = [dict(omit=('app_info.py',)), dict(changes={'paypamin_flow.py': b'bad'}),
+                 dict(changes={'../escape.py': b'bad'}), dict(changes={'extra.py': b'bad'}),
+                 dict(duplicate=True), dict(link=True),
+                 dict(changes={'build_info.py': b'import os\nos.remove("file")'}),
+                 dict(changes={'build_info.py': b'APP_RELEASE_ID = "wrong"'})]
+        for case in cases:
+            with self.subTest(case=case):
+                package, checksum = self.repack(**case)
+                self.assertTrue(self.artifact_problems(package=package, checksum=checksum))
+
+    def test_downloaded_manifest_corruption_fails_the_full_release_check(self):
+        self.artifacts['PayPamin-Flow-Python.manifest.json'] = b'{}'
+        self.assertTrue(any('Uppdateringspaketet' in p for p in self.verify()))
 
 
 class CommandLineTests(unittest.TestCase):

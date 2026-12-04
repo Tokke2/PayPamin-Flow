@@ -17,6 +17,22 @@ class ConsolidatedErrorLogTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.log_dir = Path(self.temporary.name)
 
+    def test_old_resolution_is_kept_until_the_unchanged_source_disappears(self):
+        import json
+        source = self.log_dir / "app.log"
+        source.write_text("2020-01-01 10:00:00,000 ERROR Old incident\n", encoding="utf-8")
+        refresh_error_log(self.log_dir)
+        resolve_errors(self.log_dir, now=datetime(2020, 1, 2, tzinfo=timezone.utc))
+        self.assertEqual(refresh_error_log(self.log_dir).error_count, 0)
+        state = self.log_dir / "resolved-errors.json"
+        self.assertEqual(len(json.loads(state.read_text())["resolved"]), 1)
+        # A distinct timestamp must still produce a distinct active incident.
+        source.write_text(source.read_text() + "2020-01-03 10:00:00,000 ERROR Old incident\n", encoding="utf-8")
+        self.assertEqual(refresh_error_log(self.log_dir).error_count, 1)
+        source.unlink()
+        refresh_error_log(self.log_dir)
+        self.assertEqual(json.loads(state.read_text())["resolved"], {})
+
     def test_unchanged_refresh_does_not_rewrite_error_file(self):
         source = self.log_dir / "app.log"
         source.write_text("2026-11-25 12:00:00,000 ERROR Still unresolved\n", encoding="utf-8")

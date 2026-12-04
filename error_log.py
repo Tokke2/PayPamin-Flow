@@ -262,23 +262,30 @@ def refresh_error_log(log_dir: str | Path) -> ErrorLogReport:
     output_path = log_dir / ERROR_LOG_NAME
     raw_resolved = _load_resolved(log_dir)
     now_utc = datetime.now(timezone.utc)
-    resolved = _prune_expired_resolved(raw_resolved, now_utc)
-    if len(resolved) != len(raw_resolved):
-        state_payload = json.dumps({"format": 1, "resolved": resolved}, indent=2, sort_keys=True) + "\n"
-        _atomic_write(_resolved_path(log_dir), state_payload, prefix=".resolved-errors-")
     try:
         previous_content = output_path.read_text(encoding="utf-8", errors="replace")
     except FileNotFoundError:
         previous_content = ""
     entries = _previous_entries(output_path, previous_content)
     sources = _source_logs(log_dir, output_path)
+    unreadable_source = False
     for path in sources:
         try:
             content = path.read_text(encoding="utf-8", errors="replace")
         except OSError as exc:
+            unreadable_source = True
             entries.append(ErrorEntry(None, path.name, f"ERROR Could not read source log: {exc}"))
             continue
         entries.extend(_entries_from_text(path.name, content))
+
+    # Do not forget a resolution while its exact incident remains in a source
+    # log: otherwise the unchanged error resurrects after the retention period.
+    # On a read failure, retain all tombstones until a complete scan succeeds.
+    protected = set(raw_resolved) if unreadable_source else {_fingerprint(entry) for entry in entries}
+    resolved = _prune_expired_resolved(raw_resolved, now_utc, protected=protected)
+    if len(resolved) != len(raw_resolved):
+        state_payload = json.dumps({"format": 1, "resolved": resolved}, indent=2, sort_keys=True) + "\n"
+        _atomic_write(_resolved_path(log_dir), state_payload, prefix=".resolved-errors-")
 
     # Rotated/copied logs can contain the same record. Keep distinct incidents
     # with different timestamps, but collapse byte-identical duplicate blocks.
@@ -353,12 +360,12 @@ def list_unresolved_errors(log_dir: str | Path) -> list[ActiveErrorItem]:
     return items
 
 
-def _prune_expired_resolved(resolved: dict[str, str], now: datetime) -> dict[str, str]:
+def _prune_expired_resolved(resolved: dict[str, str], now: datetime, *, protected=()) -> dict[str, str]:
     cutoff = now - timedelta(days=RESOLVED_RETENTION_DAYS)
     kept: dict[str, str] = {}
     for digest, stamp in resolved.items():
         parsed = _timestamp(stamp)
-        if parsed is None or parsed >= cutoff:
+        if digest in protected or parsed is None or parsed >= cutoff:
             kept[digest] = stamp
     return kept
 
@@ -418,7 +425,7 @@ def _archive_entries(
         raise
 
     timestamp = resolved_at.isoformat()
-    resolved = _prune_expired_resolved(resolved, resolved_at)
+    # The subsequent full refresh prunes only unreferenced old resolutions.
     for entry in entries_to_resolve:
         resolved[_fingerprint(entry)] = timestamp
     payload = json.dumps(

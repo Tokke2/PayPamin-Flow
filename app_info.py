@@ -6,7 +6,7 @@ from pathlib import PurePosixPath
 APP_NAME = "PayPamin Flow"
 APP_SLUG = "paypamin-flow"
 APP_ID = "se.paypamin.flow"
-APP_VERSION = "0.7.16"
+APP_VERSION = "0.7.17"
 APP_AUTHOR = "Rickard Längkvist"
 COPYRIGHT_YEAR = "2026"
 APP_COPYRIGHT = f"Copyright © {COPYRIGHT_YEAR} {APP_AUTHOR}"
@@ -123,7 +123,7 @@ def fingerprint_package_files(file_hashes: Mapping[str, str]) -> str:
 def is_python_package_file(filename: str) -> bool:
     """Return whether a path is an application-owned file allowed in updates."""
     # CI writes this transient report before packaging; it is not app content.
-    if filename == "test-results.txt":
+    if filename in {"test-results.txt", "release-body.md"}:
         return False
     path = PurePosixPath(filename)
     if (

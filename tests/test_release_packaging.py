@@ -28,6 +28,20 @@ SPEC.loader.exec_module(packaging)
 
 
 class ReleasePackagingTests(unittest.TestCase):
+    def test_symlinks_cannot_leak_external_files_into_release(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source"
+            source.mkdir()
+            external = Path(tmp) / "private.py"
+            external.write_text("private data", encoding="utf-8")
+            link = source / "leak.py"
+            try:
+                link.symlink_to(external)
+            except OSError as exc:
+                self.skipTest(f"Symbolic links are unavailable: {exc}")
+            with self.assertRaises(ValueError):
+                packaging.package_files(source)
+
     def test_licence_and_notice_ship_with_every_package(self):
         """The terms of use must travel with the app, not live on a web page."""
         for name in ("LICENSE", "NOTICE"):
@@ -78,6 +92,7 @@ class ReleasePackagingTests(unittest.TestCase):
                 (source / relative).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, source / relative)
             (source / "test-results.txt").write_text("transient CI test output", encoding="utf-8")
+            (source / "release-body.md").write_text("transient CI release page", encoding="utf-8")
             commit = "c" * 40
             asset, _, manifest_path = packaging.build_python_package(
                 source, output, release_id="424038701", release_commit=commit
@@ -86,6 +101,9 @@ class ReleasePackagingTests(unittest.TestCase):
             with zipfile.ZipFile(asset) as archive:
                 names = set(archive.namelist())
                 build_info = archive.read("build_info.py").decode("utf-8")
+            self.assertNotIn("release-body.md", names)
+            self.assertNotIn("release-body.md", manifest["files"])
+            self.assertFalse(is_python_package_file("release-body.md"))
             self.assertNotIn("test-results.txt", names)
             self.assertNotIn("test-results.txt", manifest["files"])
             self.assertFalse(is_python_package_file("test-results.txt"))

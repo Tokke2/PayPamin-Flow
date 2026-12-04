@@ -378,6 +378,85 @@ class ReminderJournalTests(unittest.TestCase):
         )
         self.assertEqual(scheduled, [(self.app.JOURNAL_BACKUP_INTERVAL_MS, "next-journal-backup")])
 
+    def test_syntax_damaged_mirror_is_preserved_and_rebuilt_from_checked_database(self):
+        row = self.save_invoice()
+        record_reminder(self.app.DB_PATH, self.app.JOURNAL_PATH, row['id'], 'P1',
+                        '2026-11-20', 150, {'fee': 150}, 'sv', '', 'p1.pdf')
+        with self.app.connect() as db:
+            before = [tuple(item) for item in db.execute('SELECT * FROM invoices')]
+        for damage in (b'{"reminders": [', b'\xff\xfe\xff'):
+            with self.subTest(damage=damage):
+                self.app.JOURNAL_PATH.write_bytes(damage)
+                export_journal(self.app.DB_PATH, self.app.JOURNAL_PATH)
+                recovered = json.loads(self.app.JOURNAL_PATH.read_text())
+                self.assertEqual(recovered['invoices'][0]['invoice_no'], row['invoice_no'])
+                self.assertEqual(recovered['reminders'][0]['level'], 'P1')
+                backups = list(self.workspace.glob('reminder_journal.json.damaged-*.json'))
+                self.assertTrue(any(path.read_bytes() == damage for path in backups))
+                with self.app.connect() as db:
+                    self.assertEqual([tuple(item) for item in db.execute('SELECT * FROM invoices')], before)
+        # A healthy export does not keep generating diagnostic copies.
+        export_journal(self.app.DB_PATH, self.app.JOURNAL_PATH)
+        self.assertEqual(len(list(self.workspace.glob('reminder_journal.json.damaged-*.json'))), 2)
+
+    def test_recovery_refuses_unknown_formats_oversize_and_read_errors(self):
+        import reminder_journal as journal
+        self.save_invoice()
+        for payload in ({'application': 'Other app'}, {'format': 999}, []):
+            original = json.dumps(payload).encode()
+            self.app.JOURNAL_PATH.write_bytes(original)
+            with self.assertRaises(JournalError):
+                export_journal(self.app.DB_PATH, self.app.JOURNAL_PATH)
+            self.assertEqual(self.app.JOURNAL_PATH.read_bytes(), original)
+        self.app.JOURNAL_PATH.write_bytes(b'{' * 30)
+        with patch.object(journal, 'MAX_JOURNAL_BYTES', 10), self.assertRaises(JournalError):
+            export_journal(self.app.DB_PATH, self.app.JOURNAL_PATH)
+        with patch.object(journal, '_read_json', side_effect=JournalError('Permission denied')), self.assertRaises(JournalError):
+            export_journal(self.app.DB_PATH, self.app.JOURNAL_PATH)
+        self.assertEqual(list(self.workspace.glob('*.damaged-*')), [])
+
+    def test_recovery_refuses_incomplete_or_damaged_databases_without_changing_mirror(self):
+        for contents in (b'', b'not sqlite'):
+            bad_db = self.workspace / 'bad.sqlite3'
+            bad_db.write_bytes(contents)
+            self.app.JOURNAL_PATH.write_bytes(b'{broken')
+            with self.assertRaises(JournalError):
+                export_journal(bad_db, self.app.JOURNAL_PATH)
+            self.assertEqual(self.app.JOURNAL_PATH.read_bytes(), b'{broken')
+        self.assertEqual(list(self.workspace.glob('*.damaged-*')), [])
+
+    def test_damaged_event_history_does_not_get_erased_by_mirror_recovery(self):
+        self.save_invoice()
+        with self.app.connect() as db:
+            db.execute("INSERT INTO reminder_events VALUES(?,?,?,?,?,?,?,?)",
+                       ('bad', 1, 'JSON-1001', '', 'P1', '2026-11-20', '', '{bad'))
+        self.app.JOURNAL_PATH.write_bytes(b'{broken')
+        with self.assertRaises(JournalError):
+            export_journal(self.app.DB_PATH, self.app.JOURNAL_PATH)
+        self.assertEqual(self.app.JOURNAL_PATH.read_bytes(), b'{broken')
+        self.assertEqual(list(self.workspace.glob('*.damaged-*')), [])
+
+    def test_failed_preservation_prevents_recovery(self):
+        import reminder_journal as journal
+        self.save_invoice()
+        self.app.JOURNAL_PATH.write_bytes(b'{broken')
+        with patch.object(journal.tempfile, 'mkstemp', side_effect=PermissionError('read only')):
+            with self.assertRaises(OSError):
+                export_journal(self.app.DB_PATH, self.app.JOURNAL_PATH)
+        self.assertEqual(self.app.JOURNAL_PATH.read_bytes(), b'{broken')
+
+    def test_failed_replacement_keeps_both_original_and_preserved_copy(self):
+        import reminder_journal as journal
+        self.save_invoice()
+        self.app.JOURNAL_PATH.write_bytes(b'{broken')
+        with patch.object(journal, '_write_payload', side_effect=JournalError('disk full')):
+            with self.assertRaises(JournalError):
+                export_journal(self.app.DB_PATH, self.app.JOURNAL_PATH)
+        self.assertEqual(self.app.JOURNAL_PATH.read_bytes(), b'{broken')
+        backups = list(self.workspace.glob('*.damaged-*'))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_bytes(), b'{broken')
+
 
 if __name__ == "__main__":
     unittest.main()
