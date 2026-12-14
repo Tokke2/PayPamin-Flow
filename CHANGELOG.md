@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.21
+
+- Highlight overdue outstanding invoices in the PDF ledger with the app's light-red row tint and bold dark-red text across every cell. Evaluate against report date, not reminder stage or cached age; paid, future-due, due-today and invalid-date rows retain normal styling. CSV/data unchanged.
+
 ## 0.7.20
 
 - Default ledger export to PDF and open saved PDFs automatically. Simplify printable columns to invoice number, customer, invoice amount, outstanding balance, currency, due date, overdue calendar days and confirmed P1/P2 sent dates. Explicit CSV export remains available.

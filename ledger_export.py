@@ -282,6 +282,13 @@ def write_pdf(
     center_style = ParagraphStyle(
         "LedgerCellCenter", parent=cell_style, alignment=1,
     )
+    overdue_styles = {
+        style.name: ParagraphStyle(
+            style.name + "Overdue", parent=style,
+            fontName="Helvetica-Bold", textColor=colors.HexColor("#991B1B"),
+        )
+        for style in (cell_style, right_style, center_style)
+    }
     header_style = ParagraphStyle(
         "LedgerHeader", parent=cell_style, fontName="Helvetica-Bold",
         textColor=colors.HexColor("#0F172A"),
@@ -321,7 +328,13 @@ def write_pdf(
         ("p1_sent_date", "P1 skickad", 31), ("p2_sent_date", "P2 skickad", 31),
     )
     table_rows = [[Paragraph(xml_escape(_(label)), header_style) for key_name, label, width in pdf_columns]]
+    overdue_rows = []
     for record in items:
+        # Evaluate against the report date, not a stale stored age or P1/P2.
+        age = overdue_days_for(record, day)
+        overdue = isinstance(age, int) and age > 0
+        if overdue:
+            overdue_rows.append(len(table_rows))
         cells = []
         for key, _label, _width in pdf_columns:
             value = record.get(key, "")
@@ -333,10 +346,12 @@ def write_pdf(
                 value = integer_text(value)
                 style = center_style
             elif key == "overdue_days":
-                value = record.get(key, overdue_days_for(record, day))
+                value = age
                 style = center_style
             elif key.endswith("date"):
                 value = _iso_day(value)
+            if overdue:
+                style = overdue_styles[style.name]
             cells.append(Paragraph(xml_escape(str(value if value is not None else "")), style))
         table_rows.append(cells)
     col_widths = [width * mm for _, _, width in pdf_columns]
@@ -350,6 +365,13 @@ def write_pdf(
         ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
         ("LEFTPADDING", (0, 0), (-1, -1), 3),
         ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+    ]))
+
+    # Apply after alternating backgrounds; red tint matches the app's light
+    # red status row, with dark red bold text legible even in grayscale print.
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, row), (-1, row), colors.HexColor("#FBE4E4"))
+        for row in overdue_rows
     ]))
 
     story = [

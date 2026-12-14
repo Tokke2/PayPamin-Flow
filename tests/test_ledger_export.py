@@ -88,6 +88,55 @@ class LedgerExportUnitTests(unittest.TestCase):
                 text=' '.join(text.split())
                 self.assertIn('2026-11-23',text)
 
+    def test_overdue_pdf_rows_are_red_and_bold_in_every_cell(self):
+        rows = []
+        cases = (
+            ('OVERDUE', '2026-11-20', 0, True),
+            ('PARTIAL', '2026-11-20', 50, True),
+            ('PAID', '2026-11-20', 100, False),
+            ('TODAY', '2026-11-25', 0, False),
+            ('FUTURE', '2026-11-26', 0, False),
+            ('INVALID', 'bad', 0, False),
+        )
+        for name, due, paid, _red in cases:
+            rows.append(dict(invoice_no=name,customer=name,amount=100,paid=paid,
+                             balance=100-paid,currency='SEK',due_date=due,
+                             overdue_days=999, p1_sent_date='2026-11-21',p2_sent_date='2026-11-22'))
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'red.pdf'
+            ledger_export.write_pdf(path,rows,export_date=date(2026,11,25))
+            with fitz.open(path) as pdf:
+                page=pdf[0]
+                self.assertNotIn('999',page.get_text())
+                spans=[span for block in page.get_text('dict')['blocks'] if 'lines' in block
+                       for line in block['lines'] for span in line['spans']]
+                for name, due, paid, red in cases:
+                    label=next(span for span in spans if span['text']==name)
+                    row_spans=[span for span in spans if abs(span['bbox'][1]-label['bbox'][1])<1]
+                    self.assertGreaterEqual(len(row_spans),8)
+                    for span in row_spans:
+                        self.assertEqual('Bold' in span['font'],red,span)
+                        self.assertEqual(span['color']==0x991B1B,red,span)
+                    backgrounds=[draw for draw in page.get_drawings()
+                                 if draw.get('fill') and draw['rect'].contains(fitz.Point(label['bbox'][0],label['bbox'][1]))]
+                    if red:
+                        self.assertTrue(any(all(abs(a-b)<0.005 for a,b in zip(draw['fill'],(251/255,228/255,228/255))) for draw in backgrounds))
+
+    def test_red_bold_rows_survive_pdf_page_breaks_and_english(self):
+        set_language('en')
+        row=dict(customer='Overdue Customer',amount=100,paid=0,balance=100,currency='SEK',due_date='2026-11-20')
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'pages.pdf'
+            ledger_export.write_pdf(path,[dict(row,invoice_no=f'RED-{i}') for i in range(100)],export_date=date(2026,11,25))
+            with fitz.open(path) as pdf:
+                self.assertGreater(len(pdf),1)
+                for page in pdf:
+                    self.assertIn('P1 sent',' '.join(page.get_text().split()))
+                    spans=[span for block in page.get_text('dict')['blocks'] if 'lines' in block
+                           for line in block['lines'] for span in line['spans'] if span['text'].startswith('RED-')]
+                    self.assertTrue(spans)
+                    self.assertTrue(all('Bold' in span['font'] and span['color']==0x991B1B for span in spans))
+
 
 class LedgerExportCommandTests(unittest.TestCase):
     def setUp(self):

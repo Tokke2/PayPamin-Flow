@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Reskontra som PDF som standard, öppnas efter skapande. Tydliga belopp, förfallodatum och P1/P2 skickad.
+Förfallna obetalda fakturor markeras med röd bakgrund och röd fetstil i PDF-reskontran.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.
