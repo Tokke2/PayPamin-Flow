@@ -31,8 +31,10 @@ class MultiInvoiceImportUiTests(unittest.TestCase):
             guess_calls.append(kwargs)
             return ""
 
-        def preview(path, guess, vendor="", page_indexes=None):
+        def preview(path, guess, vendor="", page_indexes=None, required_customer=False):
             previews.append(page_indexes)
+            if required_customer:
+                guess["customer"] = "Markerad Testkund AB"
             return guess
 
         def add_invoice(source, guess, source_hash):

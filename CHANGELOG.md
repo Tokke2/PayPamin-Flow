@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.23
+
+- When the original PDF and saved zones cannot read the customer name, import now opens the learning preview with Customer name selected. A customer zone must be marked before continuing; save the supplier template to reuse its position for future invoices. The ledger name is not a silent substitute.
+- Cancelling the required preview leaves the invoice unchanged and retains an unresolved batch PDF. Learned zones are tried before asking, including later invoices in the same scan. Payments and reminder history remain unchanged.
+
 ## 0.7.22
 
 - Prefer invoice number over content hash during duplicate matching; reject mismatched numbers or non-finite/negative amounts before automatic ledger enrichment. Preserve existing same-customer email/logo choices; never reuse a previous customer's logo when the name changes. Record changed field names in activity logs.

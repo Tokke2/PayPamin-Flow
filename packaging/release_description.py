@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Säkrare fakturaimport, tydligare importresultat och skydd mot ofullständiga exporter och felaktiga säkerhetskopior.
+Importen frågar efter en sparbar kundnamnsmarkering när originalfakturans namn inte kan läsas.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.

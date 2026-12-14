@@ -14,6 +14,10 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Kundnamn saknas": "Customer name missing",
+    "Kundnamnet kunde inte läsas från originalfakturan. Markera Kundnamn i PDF:en och spara mallen för kommande fakturor. Reskontrans namn används inte som ersättning.": "The customer name could not be read from the original invoice. Mark Customer name in the PDF and save the template for future invoices. The ledger name is not used as a substitute.",
+    "Markera kundnamnet i originalfakturan innan du fortsätter. Du kan också avbryta importen.": "Mark the customer name in the original invoice before continuing. You can also cancel the import.",
+    "Avbryt importen": "Cancel import",
     "Originalfakturans nummer stämmer inte med den sparade fakturan. Ingen uppdatering gjordes.": "The original invoice number does not match the saved invoice. No update was made.",
     "Originalfakturans belopp är ogiltigt. Ingen uppdatering gjordes.": "The original invoice amount is invalid. No update was made.",
     "Exportmålet får inte vara en symbolisk länk.": "The export destination must not be a symbolic link.",

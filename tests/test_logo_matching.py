@@ -186,8 +186,10 @@ class VisualLogoAppIntegrationTests(unittest.TestCase):
         self.add_vendor()
         events = []
 
-        def preview(path, guess, vendor="", page_indexes=None):
+        def preview(path, guess, vendor="", page_indexes=None, required_customer=False):
             events.append(("preview", vendor))
+            if required_customer:
+                guess["customer"] = "Markerad Testkund AB"
             return guess
 
         def add_invoice(**kwargs):

@@ -1375,6 +1375,29 @@ def _extract_or_replace_import_section(batch_path,import_dir,page_indexes,*,invo
     return extracted
 
 
+def preview_invoice_for_import(owner,path,guess,vendor='',page_indexes=None):
+    """Require a marked name only when PDF text and learned zones could not read it."""
+    options={'page_indexes':page_indexes}
+    if not str(guess.get('customer') or '').strip():
+        options['required_customer']=True
+    reviewed=owner.preview_invoice(path,guess,vendor,**options)
+    if options.get('required_customer') and (not reviewed or not str(reviewed.get('customer') or '').strip()):
+        return None
+    return reviewed
+
+
+def review_missing_pdf_customer(owner,path,guess,vendor='',page_indexes=None):
+    """Ask for a learnable customer zone, never substitute the ledger customer."""
+    if str(guess.get('customer') or '').strip():
+        return guess
+    logger.info('Original PDF customer unreadable; requesting customer zone: invoice=%s',guess.get('invoice_no'))
+    reviewed=owner.preview_invoice(path,dict(guess),vendor,page_indexes=page_indexes,required_customer=True)
+    if not reviewed or not str(reviewed.get('customer') or '').strip():
+        logger.warning('Invoice import deferred: customer zone was not confirmed: invoice=%s',guess.get('invoice_no'))
+        return None
+    return reviewed
+
+
 def enrich_ledger_invoice_from_pdf(row,guess,source,source_hash):
     """Replace/enrich a ledger-imported invoice row from its invoice PDF in import/.
 
@@ -6041,18 +6064,18 @@ class ReminderApp(tk.Tk):
         except Exception:logger.exception('Saved PDF zones could not be applied')
         return guess
 
-    def preview_invoice(self,path,guess,vendor='',page_indexes=None):
+    def preview_invoice(self,path,guess,vendor='',page_indexes=None,required_customer=False):
         self.dismiss_row_context_menu()
         try:
             import fitz
             doc=fitz.open(path)
         except Exception:
             logger.exception('Could not open PDF preview')
-            return guess
+            return None if required_customer else guess
         available_pages=[index for index in (page_indexes if page_indexes is not None else range(len(doc))) if 0<=index<len(doc)]
         if not available_pages:
             doc.close()
-            return guess
+            return None if required_customer else guess
         # Never turn the PDF filename into a supplier when no match was found.
         original_vendor=vendor or ''
         supplier_profiles=saved_supplier_profiles()
@@ -6096,6 +6119,8 @@ class ReminderApp(tk.Tk):
         bg_var=tk.StringVar(value=initial_bg)
         ttk.Entry(identifiers,textvariable=bg_var,width=15).pack(side='left',padx=5)
         ttk.Label(identifiers,text=_('Kontrollera förslagen före sparning.')).pack(side='left',padx=12)
+        if required_customer:
+            ttk.Label(win,text=_('Kundnamnet kunde inte läsas från originalfakturan. Markera Kundnamn i PDF:en och spara mallen för kommande fakturor. Reskontrans namn används inte som ersättning.'),wraplength=preview_w-32,style='BodyBold.TLabel').pack(fill='x',padx=12,pady=4)
         body=ttk.Frame(win,padding=(10,0,10,6));body.pack(fill='both',expand=True)
         left=ttk.Frame(body);left.pack(side='left',fill='both',expand=True)
         nav=ttk.Frame(left);nav.pack(fill='x')
@@ -6111,7 +6136,7 @@ class ReminderApp(tk.Tk):
         ttk.Label(nav,text=_('Markera fält:')).pack(side='left',padx=(18,5))
         fields={_('Fakturanummer'):'invoice_no',_('Belopp (ATT BETALA)'):'amount',_('Valuta'):'currency',_('Fakturadatum'):'invoice_date',_('Förfallodatum'):'due_date',_('Betalningsvillkor'):'payment_terms',_('Kundnamn'):'customer',_('Fakturatext / Avser'):'note',_('Org.nr (leverantör)'):'org_number',_('Bankgiro (leverantör)'):'bankgiro_number'}
         field_labels={key:label for label,key in fields.items()}
-        field_var=tk.StringVar(value=_('Belopp (ATT BETALA)'))
+        field_var=tk.StringVar(value=_('Kundnamn') if required_customer else _('Belopp (ATT BETALA)'))
         ttk.Combobox(nav,textvariable=field_var,state='readonly',values=list(fields),width=24).pack(side='left')
         canvas_wrap=ttk.Frame(left);canvas_wrap.pack(fill='both',expand=True,pady=5)
         canvas=tk.Canvas(canvas_wrap,width=self._px(640),height=self._px(650),bg='#dfe3ea',highlightthickness=2,highlightcolor='#005a9c',takefocus=1)
@@ -6147,6 +6172,7 @@ class ReminderApp(tk.Tk):
             else:preview_logo_var.set(_('(Ingen logotyp)'))
             draw_saved()
         vendor_combo.bind('<<ComboboxSelected>>',load_selected_profile)
+        customer_review={'confirmed':False}
         result_labels={}
         status=tk.StringVar(value=_('Klicka Markera vid ett fält och dra sedan en ruta runt värdet.'))
         def match_visual_supplier():
@@ -6288,6 +6314,9 @@ class ReminderApp(tk.Tk):
             status.set(_('{label} avläst: {value}',label=field_var.get(),value=value))
         canvas.bind('<ButtonPress-1>',start_draw);canvas.bind('<B1-Motion>',move_draw);canvas.bind('<ButtonRelease-1>',parse_zone)
         def save_and_finish(save):
+            if required_customer and ('customer' not in pending or not str(guess.get('customer') or '').strip()):
+                messagebox.showwarning(_('Kundnamn saknas'),_('Markera kundnamnet i originalfakturan innan du fortsätter. Du kan också avbryta importen.'),parent=win)
+                return
             selected_logo=preview_logo_var.get()
             save_logo=selected_logo not in (_('(Välj logotyp för mallen)'),'')
             try:mall=validate_supplier_logo_link(vendor_var.get(),selected_logo,logo_files)
@@ -6342,6 +6371,7 @@ class ReminderApp(tk.Tk):
                         db.execute('INSERT INTO vendor_logos(vendor,logo_file,org_number,bankgiro_number) VALUES(?,?,?,?)',(vendor_key,logo_file,org_number,bankgiro_number))
                 refresh_json_journal(parent=win)
                 logger.info('Updated learned invoice template: vendor=%s fields=%s logo_set=%s identity_set=%s',vendor_key,','.join(pending),save_logo,bool(org_number or bankgiro_number))
+            customer_review['confirmed']=True
             close_preview()
         def finish(save):
             if state['closed']:return
@@ -6352,7 +6382,9 @@ class ReminderApp(tk.Tk):
         buttons=ttk.Frame(right);buttons.pack(side='bottom',fill='x',pady=8)
         ttk.Button(buttons,text=_('Fortsätt utan att spara mall'),command=lambda:finish(False)).pack(fill='x',pady=3)
         ttk.Button(buttons,text=_('Spara leverantörsmall och fortsätt'),command=lambda:finish(True),style='Accent.TButton').pack(fill='x',pady=3)
-        win.protocol('WM_DELETE_WINDOW',lambda:finish(False))
+        if required_customer:
+            ttk.Button(buttons,text=_('Avbryt importen'),command=close_preview).pack(fill='x',pady=3)
+        win.protocol('WM_DELETE_WINDOW',close_preview if required_customer else lambda:finish(False))
         try:
             win.update_idletasks()
             render_page()
@@ -6361,7 +6393,7 @@ class ReminderApp(tk.Tk):
             win.wait_window()
         finally:
             close_preview()
-        return guess
+        return guess if not required_customer or customer_review['confirmed'] else None
 
 
     def _run_scheduled_import_scan(self):
@@ -6468,6 +6500,11 @@ class ReminderApp(tk.Tk):
                                     guess=dict(guess)
                                     if vendor:guess['template_vendor']=vendor
                                     if callable(zones_fn):guess=zones_fn(str(path),vendor,guess,page_indexes=section.page_indexes)
+                                    guess=review_missing_pdf_customer(self,str(path),guess,vendor,page_indexes=section.page_indexes)
+                                    if guess is None:
+                                        skipped+=1
+                                        all_sections_resolved=False
+                                        continue
                                     link_source=source
                                     link_hash=candidate_hash
                                     if split_batch:
@@ -6499,6 +6536,11 @@ class ReminderApp(tk.Tk):
                                     continue
                                 if post_zone_dup:
                                     if has_ledger_import_basis(post_zone_dup):
+                                        guess=review_missing_pdf_customer(self,str(path),guess,vendor,page_indexes=section.page_indexes)
+                                        if guess is None:
+                                            skipped+=1
+                                            all_sections_resolved=False
+                                            continue
                                         extracted_link=_extract_or_replace_import_section(
                                             path,IMPORT_DIR,section.page_indexes,
                                             invoice_no=str(post_zone_dup['invoice_no'] or ''),
@@ -6533,7 +6575,11 @@ class ReminderApp(tk.Tk):
                             if try_auto_save_imported_invoice(guess,source,candidate_hash):
                                 imported+=1
                                 continue
-                            guess=self.preview_invoice(preview_path,guess,vendor,page_indexes=preview_pages)
+                            guess=preview_invoice_for_import(self,preview_path,guess,vendor,page_indexes=preview_pages)
+                            if guess is None:
+                                skipped+=1
+                                all_sections_resolved=False
+                                continue
                             self.add_invoice(source=source,guess=guess,source_hash=candidate_hash)
                             with connect() as db:
                                 saved=db.execute('SELECT 1 FROM invoices WHERE source_hash=? LIMIT 1',(candidate_hash,)).fetchone()
@@ -6734,12 +6780,17 @@ class ReminderApp(tk.Tk):
                         if callable(zones_fn):guess=zones_fn(path,vendor,guess,page_indexes=section.page_indexes)
                         resolved_source=str(Path(path).resolve())
                         if multiple:
+                            guess=review_missing_pdf_customer(self,path,guess,vendor,page_indexes=section.page_indexes)
+                            if guess is None:
+                                skipped+=1
+                                continue
                             if enrich_ledger_invoice_from_pdf(duplicate,guess,resolved_source,candidate_hash):
                                 updated+=1
                                 imported+=1
                                 continue
                         else:
-                            guess=self.preview_invoice(path,guess,vendor,page_indexes=section.page_indexes)
+                            guess=preview_invoice_for_import(self,path,guess,vendor,page_indexes=section.page_indexes)
+                            if guess is None:return
                             if normalize_invoice_number(guess.get('invoice_no'))==normalize_invoice_number(duplicate['invoice_no']):
                                 saved_enrich=self.invoice_dialog(
                                     'Komplettera faktura från original-PDF',
@@ -6765,7 +6816,10 @@ class ReminderApp(tk.Tk):
                 guess['template_vendor']=vendor
                 guess=self.apply_saved_zones(path,vendor,guess,page_indexes=section.page_indexes)
                 logger.info('Invoice PDF section read: pages=%s extracted_chars=%s suggested_fields=%s',section.page_indexes,len(section.text),','.join(k for k,v in guess.items() if v))
-                guess=self.preview_invoice(path,guess,vendor,page_indexes=section.page_indexes)
+                guess=preview_invoice_for_import(self,path,guess,vendor,page_indexes=section.page_indexes)
+                if guess is None:
+                    skipped+=1
+                    continue
                 self.add_invoice(source=str(Path(path).resolve()),guess=guess,source_hash=candidate_hash)
                 with connect() as db:
                     saved=db.execute('SELECT 1 FROM invoices WHERE source_hash=? LIMIT 1',(candidate_hash,)).fetchone()
@@ -6809,7 +6863,8 @@ class ReminderApp(tk.Tk):
                 vendor=self.guess_supplier(section.text,path=path if len(candidates)==1 else None,page_indexes=section.page_indexes)
             guess=dict(guess);guess['template_vendor']=vendor
             guess=self.apply_saved_zones(path,vendor,guess,page_indexes=section.page_indexes)
-            guess=self.preview_invoice(path,guess,vendor,page_indexes=section.page_indexes)
+            guess=preview_invoice_for_import(self,path,guess,vendor,page_indexes=section.page_indexes)
+            if guess is None:return None
             if normalize_invoice_number(guess.get('invoice_no'))!=normalize_invoice_number(row['invoice_no']):
                 logger.warning('Original invoice enrichment blocked by invoice-number mismatch: invoice=%s expected=%s actual=%s file=%s',row['id'],row['invoice_no'],guess.get('invoice_no'),path)
                 messagebox.showerror(_('Originalfakturan matchar inte'),_('Fakturanumret i originalfakturan måste vara {invoice_no} innan informationen kan sparas.',invoice_no=row['invoice_no']),parent=self)
