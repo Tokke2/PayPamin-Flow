@@ -130,8 +130,9 @@ class MultiInvoiceImportUiTests(unittest.TestCase):
         with self.app.connect() as db:
             numbers = {row[0] for row in db.execute("SELECT invoice_no FROM invoices")}
         self.assertEqual(numbers, {"9101", "9102"})
-        self.assertIn("Importerade: 1", info.call_args.args[1])
-        self.assertIn("Dubbletter som inte importerades: 1", info.call_args.args[1])
+        # Reminder notifications may follow the import receipt as dates pass.
+        receipts = [call.args[1] for call in info.call_args_list]
+        self.assertTrue(any("Importerade: 1" in text and "Dubbletter som inte importerades: 1" in text for text in receipts))
         self.assertFalse(fake._import_scan_running)
 
 

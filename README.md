@@ -12,6 +12,9 @@ Uppdateringen ersätter programfiler, inte lokala fakturor, kontakter eller inst
 Avsändare, betalningsuppgifter och eventuell BCC anges lokalt i **Inställningar**.
 Tidigare hårdkodade uppgifter följer inte med; kontrollera uppgifterna före nästa påminnelse.
 
+Skriv ut via **Arkiv → Skriv ut reskontra…**, öppna PDF:en och välj Skriv ut.
+Rapporten visar P1/P2 skapad/skickad samt förfallna kalenderdagar för obetalt saldo.
+
 ## Stöd utvecklingen
 
 Donationsmenyn finns under **Hjälp → Stöd PayPamin Flow**. Helt frivilligt.

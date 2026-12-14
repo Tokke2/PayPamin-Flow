@@ -19,6 +19,7 @@ COLUMNS = (
     ("customer", "Kund"),
     ("invoice_date", "Fakturadatum"),
     ("due_date", "Förfallodatum"),
+    ("overdue_days", "Dagar förfallen"),
     ("amount", "Belopp"),
     ("paid", "Betalt"),
     ("balance", "Saldo"),
@@ -38,7 +39,7 @@ COLUMNS = (
 )
 
 NUMBER_COLUMNS = ("amount", "paid", "balance", "fee")
-INTEGER_COLUMNS = ("reminder_count",)
+INTEGER_COLUMNS = ("reminder_count", "overdue_days")
 FORMULA_STARTS = ("=", "+", "@", "\t", "\r")
 
 SCOPE_SLUGS = {
@@ -101,6 +102,21 @@ def latest_reminder_date_for(row: Mapping | object) -> str:
         if raw:
             return raw
     return ""
+
+
+def overdue_days_for(row: Mapping | object, day: date | None = None):
+    """Calendar days past due for an outstanding claim; paid/invalid is blank.
+
+    Due today or in the future is zero. This is current debt age, not a guess
+    about the date a historical payment was received, nor a reminder wait period.
+    """
+    try:
+        if float(_row_get(row, "amount", 0) or 0) - float(_row_get(row, "paid", 0) or 0) <= 0.005:
+            return ""
+        due = date.fromisoformat(str(_row_get(row, "due_date", "") or ""))
+    except (TypeError, ValueError):
+        return ""
+    return max(0, ((day or date.today()) - due).days)
 
 
 def paid_date_for(row: Mapping | object) -> str:
@@ -171,7 +187,7 @@ def cell(key: str, value) -> str:
     if key in NUMBER_COLUMNS:
         return safe_text(number(value))
     if key in INTEGER_COLUMNS:
-        return integer_text(value)
+        return "" if key == "overdue_days" and value in (None, "") else integer_text(value)
     return safe_text(value)
 
 
@@ -297,45 +313,35 @@ def write_pdf(
     if currency_parts:
         meta_lines.append(xml_escape("  |  ".join(currency_parts)))
 
-    pdf_headers = [
-        _("Fakturanr"),
-        _("Kund"),
-        _("Fakturadatum"),
-        _("Förfallodatum"),
-        _("Belopp"),
-        _("Betalt"),
-        _("Saldo"),
-        _("Valuta"),
-        _("Påm."),
-        _("P1-datum"),
-        _("P2-datum"),
-        _("Senaste påm."),
-        _("Betaldatum"),
-        _("Betalstatus"),
-    ]
-    table_rows = [[Paragraph(xml_escape(label), header_style) for label in pdf_headers]]
+    pdf_columns = (
+        ("invoice_no", "Fakturanr", 16), ("customer", "Kund", 37),
+        ("due_date", "Förfallodatum", 21), ("balance", "Saldo", 22),
+        ("currency", "Valuta", 12), ("overdue_days", "Dagar förfallen", 16),
+        ("reminder_count", "Påm.", 10),
+        ("p1_date", "P1 skapad", 23), ("p1_sent_date", "P1 skickad", 23),
+        ("p2_date", "P2 skapad", 23), ("p2_sent_date", "P2 skickad", 23),
+        ("paid_date", "Betaldatum", 22), ("payment_status", "Betalstatus", 23),
+    )
+    table_rows = [[Paragraph(xml_escape(_(label)), header_style) for key_name, label, width in pdf_columns]]
     for record in items:
-        table_rows.append([
-            Paragraph(xml_escape(str(record.get("invoice_no") or "")), cell_style),
-            Paragraph(xml_escape(str(record.get("customer") or "")), cell_style),
-            Paragraph(xml_escape(_iso_day(record.get("invoice_date"))), cell_style),
-            Paragraph(xml_escape(_iso_day(record.get("due_date"))), cell_style),
-            Paragraph(xml_escape(number(record.get("amount"))), right_style),
-            Paragraph(xml_escape(number(record.get("paid"))), right_style),
-            Paragraph(xml_escape(number(record.get("balance"))), right_style),
-            Paragraph(xml_escape(str(record.get("currency") or "SEK")), center_style),
-            Paragraph(xml_escape(integer_text(record.get("reminder_count"))), center_style),
-            Paragraph(xml_escape(_iso_day(record.get("p1_date"))), cell_style),
-            Paragraph(xml_escape(_iso_day(record.get("p2_date"))), cell_style),
-            Paragraph(xml_escape(_iso_day(record.get("latest_reminder_date"))), cell_style),
-            Paragraph(xml_escape(_iso_day(record.get("paid_date"))), cell_style),
-            Paragraph(xml_escape(str(record.get("payment_status") or "")), cell_style),
-        ])
-
-    col_widths = [
-        18 * mm, 44 * mm, 19 * mm, 19 * mm, 20 * mm, 20 * mm, 20 * mm,
-        12 * mm, 11 * mm, 19 * mm, 19 * mm, 20 * mm, 19 * mm, 17 * mm,
-    ]
+        cells = []
+        for key, _label, _width in pdf_columns:
+            value = record.get(key, "")
+            style = cell_style
+            if key == "balance":
+                value = number(value)
+                style = right_style
+            elif key == "reminder_count":
+                value = integer_text(value)
+                style = center_style
+            elif key == "overdue_days":
+                value = record.get(key, overdue_days_for(record, day))
+                style = center_style
+            elif key.endswith("date"):
+                value = _iso_day(value)
+            cells.append(Paragraph(xml_escape(str(value if value is not None else "")), style))
+        table_rows.append(cells)
+    col_widths = [width * mm for _, _, width in pdf_columns]
     table = Table(table_rows, colWidths=col_widths, repeatRows=1)
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E2E8F0")),
@@ -351,6 +357,7 @@ def write_pdf(
     story = [
         Paragraph(xml_escape(heading_text), title_style),
         Paragraph("<br/>".join(meta_lines), meta_style),
+        Paragraph(xml_escape(_("Dagar förfallen = kalenderdagar efter förfallodatum för obetalt saldo. Tomt för betalda eller ogiltiga datum. Skickad avser manuellt bekräftat utskick; skapad PDF eller öppnat utkast räknas inte som skickat.")), meta_style),
         Spacer(1, 1 * mm),
         table,
     ]

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.19
+
+- Add Print customer ledger via a landscape A4 PDF opened in the default viewer. Show distinct created and confirmed-sent P1/P2 dates and calendar days overdue for outstanding balances in PDF/CSV; paid or invalid-date rows have blank age. Printing requires review in the PDF viewer. Local data unchanged.
+
 ## 0.7.18
 
 - Short README/release notes, public identity and asset metadata cleanup, donation menu and destinations retained. Sender/payment details and optional BCC are local settings, not distributed personal defaults; new reminder snapshots freeze sender/payment text. Existing local settings are no longer deleted or forcibly migrated during startup. Earlier Git history/releases are not rewritten.

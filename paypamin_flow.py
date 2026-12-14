@@ -4844,6 +4844,7 @@ class ReminderApp(tk.Tk):
         file_menu.add_command(label=_('Importera JSON-journal'),command=self.import_journal)
         file_menu.add_command(label=_('Importera reskontralista'),command=self.import_ledger_list)
         file_menu.add_command(label=_('Exportera reskontra'),command=self.export_ledger)
+        file_menu.add_command(label=_('Skriv ut reskontra…'),command=self.print_ledger)
         file_menu.add_command(label=_('Öppna exportmapp'),command=self.open_export_folder)
         file_menu.add_command(label=_('Exportera listan till CSV'),command=self.export_invoices_csv)
         file_menu.add_command(label=_('Öppna tryckfiler'),command=self.open_print_folder)
@@ -5116,6 +5117,7 @@ class ReminderApp(tk.Tk):
             else:
                 selected_rows=all_rows
         records=[]
+        report_day=date.today()
         for r,stage,remain in selected_rows:
             records.append({
                 'invoice_no':r['invoice_no'],
@@ -5127,6 +5129,7 @@ class ReminderApp(tk.Tk):
                 'balance':remain,
                 'currency':r['currency'] or 'SEK',
                 'fee':charged_fee_for(r) if r['p1_date'] else '',
+                'overdue_days':ledger_export.overdue_days_for(r,report_day),
                 'payment_status':ledger_export.payment_status_label(r),
                 'stage':(_('IGNORERAD')+' · ' if r['ignored'] else '')+_(stage),
                 'reminder_count':ledger_export.reminder_count_for(r),
@@ -5168,7 +5171,12 @@ class ReminderApp(tk.Tk):
         w.wait_window()
         return chosen['scope']
 
-    def export_ledger(self,scope=None,target_path=None):
+    def print_ledger(self):
+        # The PDF viewer supplies the native print dialog; never send a report
+        # straight to a printer without review/consent.
+        return self.export_ledger(print_report=True)
+
+    def export_ledger(self,scope=None,target_path=None,print_report=False):
         """Export the customer ledger with reminder counts and dates (CSV or PDF)."""
         chosen_scope=scope or self._choose_ledger_export_scope()
         if not chosen_scope:return None
@@ -5179,11 +5187,13 @@ class ReminderApp(tk.Tk):
         EXPORT_DIR.mkdir(parents=True,exist_ok=True)
         selected=str(target_path) if target_path else filedialog.asksaveasfilename(
             parent=self,title=_('Exportera reskontra'),initialdir=str(EXPORT_DIR),
-            initialfile=ledger_export.suggested_name(scope=chosen_scope),
-            defaultextension='.csv',
-            filetypes=[(_('CSV-fil (Excel)'),'*.csv'),(_('PDF-rapport'),'*.pdf'),(_('Alla filer'),'*.*')],
+            initialfile=ledger_export.suggested_name(scope=chosen_scope,suffix='.pdf' if print_report else '.csv'),
+            defaultextension='.pdf' if print_report else '.csv',
+            filetypes=[(_('PDF-rapport'),'*.pdf')] if print_report else [(_('CSV-fil (Excel)'),'*.csv'),(_('PDF-rapport'),'*.pdf'),(_('Alla filer'),'*.*')],
         )
         if not selected:return None
+        if print_report and Path(selected).suffix.lower()!='.pdf':
+            selected=str(Path(selected).with_suffix('.pdf'))
         columns=[(key,_(label)) for key,label in ledger_export.COLUMNS]
         try:
             written=ledger_export.write(selected,records,columns=columns,title=_('Kundreskontra — PayPamin Flow'))
@@ -5191,6 +5201,12 @@ class ReminderApp(tk.Tk):
             logger.error('Ledger export failed: %s',exc)
             messagebox.showerror(_('Kunde inte exportera'),_('Reskontrafilen kunde inte skrivas: {error}',error=exc),parent=self)
             return None
+        if print_report:
+            try:
+                open_path(Path(selected))
+            except Exception as exc:
+                logger.exception('Could not open printable ledger PDF')
+                messagebox.showwarning(_('PDF skapad'),_('Reskontran sparades men kunde inte öppnas. Öppna filen och välj Skriv ut i PDF-läsaren.\n{path}\n{error}',path=selected,error=exc),parent=self)
         stats=ledger_export.summary_stats(records)
         log_activity(
             'ledger','ledger_exported','completed',

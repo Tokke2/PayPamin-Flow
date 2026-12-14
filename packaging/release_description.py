@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Kortare dokumentation, rensade personuppgifter och bevarade lokala inställningar.
+Utskriftsvänlig reskontra med skickade påminnelser och dagar förfallen.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.

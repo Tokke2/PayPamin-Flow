@@ -14,6 +14,12 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Skriv ut reskontra…": "Print customer ledger…",
+    "Dagar förfallen": "Days overdue",
+    "P1 skapad": "P1 created",
+    "P2 skapad": "P2 created",
+    "Dagar förfallen = kalenderdagar efter förfallodatum för obetalt saldo. Tomt för betalda eller ogiltiga datum. Skickad avser manuellt bekräftat utskick; skapad PDF eller öppnat utkast räknas inte som skickat.": "Days overdue = calendar days past due for outstanding balances. Blank for paid invoices or invalid dates. Sent means manually confirmed sending; a created PDF or opened draft is not counted as sent.",
+    "Reskontran sparades men kunde inte öppnas. Öppna filen och välj Skriv ut i PDF-läsaren.\n{path}\n{error}": "The ledger was saved but could not be opened. Open the file and choose Print in your PDF reader.\n{path}\n{error}",
     "Betalningsuppgifter saknas i Inställningar. Kontrollera avsändare och betalningsuppgifter innan du skickar PDF:en.": "Payment details are missing in Settings. Check the sender and payment details before sending the PDF.",
     "Avsändare": "Sender",
     "Betalningsuppgifter": "Payment details",

@@ -50,6 +50,44 @@ class LedgerExportUnitTests(unittest.TestCase):
         self.assertEqual(ledger_export.suggested_name(day, "open", ".pdf"), "reskontra-oppen-2026-11-25.pdf")
         self.assertEqual(ledger_export.suggested_name(day, "reminded", ".csv"), "reskontra-paminnelser-2026-11-25.csv")
 
+    def test_days_overdue_use_calendar_days_and_only_open_balances(self):
+        day = date(2026, 11, 25)
+        for due, amount, paid, expected in (
+            ('2026-11-20',100,0,5), ('2026-11-20',100,50,5),
+            ('2026-11-25',100,0,0), ('2026-11-26',100,0,0),
+            ('2026-11-20',100,100,''), ('bad',100,0,''), ('',100,0,''),
+        ):
+            with self.subTest(due=due,paid=paid):
+                self.assertEqual(ledger_export.overdue_days_for(
+                    dict(due_date=due,amount=amount,paid=paid),day),expected)
+        self.assertEqual(ledger_export.cell('overdue_days',''),'')
+        self.assertEqual(ledger_export.cell('overdue_days',0),'0')
+
+    def test_pdf_headers_and_cells_fit_landscape_page_across_multiple_pages(self):
+        for language, sent_label, age_label in (('sv','P1 skickad','Dagar förfallen'),
+                                                ('en','P1 sent','Days overdue')):
+            set_language(language)
+            record = dict(invoice_no='PRINT-1',customer='Test & Company',due_date='2026-11-20',
+                          amount=100,paid=0,balance=100,currency='SEK',reminder_count=2,
+                          p1_date='2026-11-21',p1_sent_date='2026-11-23T12:00:00',
+                          p2_date='2026-11-24',p2_sent_date='',payment_status='Open')
+            with tempfile.TemporaryDirectory() as tmp:
+                path=Path(tmp)/'print.pdf'
+                ledger_export.write_pdf(path,[dict(record,invoice_no=f'PRINT-{i}') for i in range(90)],
+                                        export_date=date(2026,11,25))
+                with fitz.open(path) as pdf:
+                    self.assertGreater(len(pdf),1)
+                    for page in pdf:
+                        self.assertGreater(page.rect.width,page.rect.height)
+                        text=' '.join(page.get_text().split())
+                        self.assertIn(sent_label,text)
+                        self.assertIn(age_label,text)
+                        for word in page.get_text('words'):
+                            self.assertGreaterEqual(word[0],20)
+                            self.assertLessEqual(word[2],page.rect.width-20)
+                text=' '.join(text.split())
+                self.assertIn('2026-11-23',text)
+
 
 class LedgerExportCommandTests(unittest.TestCase):
     def setUp(self):
@@ -232,6 +270,58 @@ class LedgerExportCommandTests(unittest.TestCase):
         self.assertIn("Reminder count", rows[0])
         self.assertIn("Latest reminder date", rows[0])
         self.assertIn("Payment date", rows[0])
+
+    def test_print_command_defaults_to_pdf_and_opens_saved_report(self):
+        target=self.workspace/'print.pdf'
+        ask=Mock(return_value=str(target))
+        with patch.object(self.app,'filedialog',SimpleNamespace(asksaveasfilename=ask)), \
+             patch.object(self.app,'open_path') as opened, \
+             patch.object(self.app.messagebox,'showinfo',create=True):
+            result=self.app.ReminderApp.export_ledger(self.owner,scope='open',print_report=True)
+        self.assertEqual(result,target)
+        opened.assert_called_once_with(target)
+        self.assertEqual(ask.call_args.kwargs['defaultextension'],'.pdf')
+        with fitz.open(target) as pdf:
+            text=' '.join(page.get_text() for page in pdf)
+        self.assertIn('P1 skickad',' '.join(text.split()))
+        self.assertIn('2026-11-17',text)  # P2 sent, not P2 creation date.
+
+    def test_created_or_drafted_reminder_never_invents_a_sent_date(self):
+        with self.app.connect() as db:
+            db.execute("UPDATE invoices SET p1_sent_date='',p1_draft_date='2026-11-06',p2_sent_date='' WHERE invoice_no='7001'")
+        records=self.owner.ledger_export_records('all')
+        row=next(item for item in records if item['invoice_no']=='7001')
+        self.assertEqual(row['p1_sent_date'],'')
+        self.assertEqual(row['p2_sent_date'],'')
+        self.assertEqual(row['p1_date'],'2026-11-05')
+        self.assertEqual(row['overdue_days'],max(0,(date.today()-date(2026,10,31)).days))
+        paid=next(item for item in records if item['invoice_no']=='7002')
+        self.assertEqual(paid['overdue_days'],'')
+        csv_path=self.workspace/'age.csv'
+        ledger_export.write_csv(csv_path,records,columns=[(k,self.app._(v)) for k,v in ledger_export.COLUMNS])
+        data=read_csv_rows(csv_path)
+        age=data[0].index('Dagar förfallen')
+        self.assertEqual(data[2][age],'')
+
+    def test_open_failure_preserves_printable_pdf_and_reports_problem(self):
+        target=self.workspace/'saved.pdf'
+        with patch.object(self.app,'open_path',side_effect=OSError('viewer missing')), \
+             patch.object(self.app.messagebox,'showinfo',create=True), \
+             patch.object(self.app.messagebox,'showwarning',create=True) as warning:
+            result=self.app.ReminderApp.export_ledger(self.owner,scope='all',target_path=target,print_report=True)
+        self.assertEqual(result,target)
+        self.assertTrue(target.is_file())
+        warning.assert_called_once()
+
+    def test_print_cancel_never_opens_viewer_or_changes_invoices(self):
+        with self.app.connect() as db:
+            before=[tuple(row) for row in db.execute('SELECT * FROM invoices ORDER BY id')]
+        with patch.object(self.app,'filedialog',SimpleNamespace(asksaveasfilename=lambda **kw:'')), \
+             patch.object(self.app,'open_path') as opened:
+            self.assertIsNone(self.app.ReminderApp.export_ledger(self.owner,scope='all',print_report=True))
+        opened.assert_not_called()
+        with self.app.connect() as db:
+            self.assertEqual([tuple(row) for row in db.execute('SELECT * FROM invoices ORDER BY id')],before)
 
 
 if __name__ == "__main__":
