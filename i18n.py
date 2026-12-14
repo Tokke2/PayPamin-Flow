@@ -14,6 +14,11 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Originalfakturans nummer stämmer inte med den sparade fakturan. Ingen uppdatering gjordes.": "The original invoice number does not match the saved invoice. No update was made.",
+    "Originalfakturans belopp är ogiltigt. Ingen uppdatering gjordes.": "The original invoice amount is invalid. No update was made.",
+    "Exportmålet får inte vara en symbolisk länk.": "The export destination must not be a symbolic link.",
+    "Säkerhetskopians manifest är för stort.": "The backup manifest is too large.",
+    "Importerade: {imported}\nNya fakturor: {new}\nUppdaterade fakturor: {updated}\nDubbletter som inte importerades: {duplicates}\nBetalda som hoppades över: {paid}\nAvbrutna: {skipped}\nFel: {failed}": "Imported: {imported}\nNew invoices: {new}\nUpdated invoices: {updated}\nDuplicates not imported: {duplicates}\nPaid invoices skipped: {paid}\nCancelled: {skipped}\nErrors: {failed}",
     "Skriv ut reskontra…": "Print customer ledger…",
     "Dagar förfallen": "Days overdue",
     "P1 skapad": "P1 created",

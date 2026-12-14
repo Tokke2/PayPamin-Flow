@@ -469,6 +469,76 @@ class OriginalInvoiceEnrichmentTests(unittest.TestCase):
             self.assertEqual(row["ledger_last_seen"], "2026-11-25")
             self.assertEqual(self.app.verify_invoice_source(row), [])
 
+    def test_enrichment_rejects_mismatched_or_missing_number_and_invalid_amount(self):
+        row=self.save_ledger_invoice()
+        for number, amount in (('OTHER-1',100),('',100),('1001',float('nan')),
+                               ('1001',float('inf')),('1001',-50)):
+            with self.subTest(number=number,amount=amount):
+                guess=dict(self.candidate()[1],invoice_no=number,amount=amount)
+                with self.assertRaises(ValueError):
+                    self.app.enrich_ledger_invoice_from_pdf(row,guess,str(self.original),'new-hash')
+                with self.app.connect() as db:
+                    self.assertEqual(dict(db.execute('SELECT * FROM invoices WHERE id=?',(row['id'],)).fetchone()),dict(row))
+
+    def test_same_customer_keeps_invoice_email_and_explicit_logo_choice(self):
+        row=self.save_ledger_invoice()
+        with self.app.connect() as db:
+            db.execute("UPDATE invoices SET logo_file='' WHERE id=?",(row['id'],))
+            row=db.execute('SELECT * FROM invoices WHERE id=?',(row['id'],)).fetchone()
+        guess=dict(self.candidate()[1],customer=row['customer'],email='pdf@example.test',logo_file='pdf.svg')
+        with patch.object(self.app,'export_reminder_journal'):
+            self.assertTrue(self.app.enrich_ledger_invoice_from_pdf(row,guess,str(self.original),'changed-hash'))
+        with self.app.connect() as db:
+            saved=db.execute('SELECT * FROM invoices WHERE id=?',(row['id'],)).fetchone()
+        self.assertEqual(saved['email'],row['email'])
+        self.assertEqual(saved['logo_file'],'')
+        self.assertEqual(self.history(saved),self.history(row))
+
+    def test_customer_change_does_not_copy_old_customer_logo(self):
+        row=self.save_ledger_invoice()
+        with self.app.connect() as db:
+            db.execute("UPDATE invoices SET logo_file='old-customer.svg' WHERE id=?",(row['id'],))
+            row=db.execute('SELECT * FROM invoices WHERE id=?',(row['id'],)).fetchone()
+        with patch.object(self.app,'export_reminder_journal'):
+            self.assertTrue(self.app.enrich_ledger_invoice_from_pdf(row,self.candidate()[1],str(self.original),'new-hash'))
+        with self.app.connect() as db:
+            saved=db.execute('SELECT * FROM invoices WHERE id=?',(row['id'],)).fetchone()
+        self.assertNotEqual(saved['logo_file'],'old-customer.svg')
+        self.assertEqual(self.history(saved),self.history(row))
+
+    def test_number_match_wins_over_earlier_rows_hash_match(self):
+        first=self.save_ledger_invoice()
+        second=dict(first,invoice_no='1002',source_hash='hash-for-1002')
+        self.assertIsNone(self.app.save_invoice_record(second))
+        with self.app.connect() as db:
+            db.execute("UPDATE invoices SET source_hash='shared-batch' WHERE id=?",(first['id'],))
+        matched=self.app.find_duplicate_invoice('1002','shared-batch')
+        self.assertEqual(matched['invoice_no'],'1002')
+
+    def test_automatic_import_rejects_nonfinite_amounts(self):
+        guess=dict(self.candidate()[1],invoice_no='NEW-1')
+        for amount in (float('nan'),float('inf'),-10):
+            with self.subTest(amount=amount):
+                self.assertFalse(self.app.try_auto_save_imported_invoice(dict(guess,amount=amount),str(self.original),'unique'))
+        with self.app.connect() as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM invoices').fetchone()[0],0)
+
+    def test_scan_receipt_separates_new_and_updated_rows(self):
+        row=self.save_ledger_invoice()
+        owner=SimpleNamespace(_import_scan_running=False,refresh=Mock(),
+                              guess_supplier=Mock(return_value=''),
+                              apply_saved_zones=Mock(side_effect=lambda _p,_v,g,**kw:g))
+        with patch.object(self.app,'read_invoice_candidates',return_value=[self.candidate()]), \
+             patch.object(self.app,'show_due_reminder_dialog'), \
+             patch.object(self.app,'export_reminder_journal'), \
+             patch.object(self.app.messagebox,'showinfo',create=True) as info:
+            self.app.ReminderApp.scan_import_folder(owner,paths=[self.original])
+        text='\n'.join(call.args[1] for call in info.call_args_list)
+        self.assertIn('Nya fakturor: 0',text)
+        self.assertIn('Uppdaterade fakturor: 1',text)
+        with self.app.connect() as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM invoices').fetchone()[0],1)
+
 
 if __name__ == "__main__":
     unittest.main()

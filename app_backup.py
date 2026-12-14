@@ -29,6 +29,7 @@ DATABASE_MEMBER = "data/paminnelseapp.sqlite3"
 MANIFEST_MEMBER = "manifest.json"
 MAX_BACKUP_UNCOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024
 MAX_BACKUP_MEMBERS = 20_000
+MAX_MANIFEST_BYTES = 8 * 1024 * 1024
 
 
 class BackupError(RuntimeError):
@@ -62,7 +63,7 @@ def _snapshot_database(source_path: Path, destination: Path) -> None:
     if not source_path.is_file():
         raise BackupError(_("Databasen saknas."))
     try:
-        with closing(sqlite3.connect(source_path)) as source:
+        with closing(sqlite3.connect(source_path.resolve().as_uri() + "?mode=ro", uri=True)) as source:
             with closing(sqlite3.connect(destination)) as target:
                 source.backup(target)
                 target.commit()
@@ -73,7 +74,7 @@ def _snapshot_database(source_path: Path, destination: Path) -> None:
 
 def _validate_database(path: Path) -> None:
     try:
-        with closing(sqlite3.connect(path)) as connection:
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as connection:
             connection.execute("PRAGMA query_only=ON")
             result = connection.execute("PRAGMA integrity_check").fetchone()
             tables = {
@@ -204,12 +205,15 @@ def _read_backup(archive_path: Path, staging: Path) -> tuple[Path, Path, Path]:
                 raise BackupError(_("Säkerhetskopian innehåller dubbletter av filnamn."))
             if MANIFEST_MEMBER not in names or DATABASE_MEMBER not in names:
                 raise BackupError(_("Säkerhetskopian saknar manifest eller databas."))
+            if archive.getinfo(MANIFEST_MEMBER).file_size > MAX_MANIFEST_BYTES:
+                raise BackupError(_('Säkerhetskopians manifest är för stort.'))
             try:
                 manifest = json.loads(archive.read(MANIFEST_MEMBER).decode("utf-8"))
             except (UnicodeDecodeError, json.JSONDecodeError) as exc:
                 raise BackupError(_("Säkerhetskopians manifest är ogiltigt.")) from exc
             if (
-                manifest.get("application") != APP_NAME
+                not isinstance(manifest, dict)
+                or manifest.get("application") != APP_NAME
                 or manifest.get("format") != BACKUP_FORMAT
                 or not isinstance(manifest.get("files"), dict)
             ):

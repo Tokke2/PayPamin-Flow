@@ -1158,13 +1158,18 @@ def find_duplicate_invoice(invoice_no='',source_hash='',exclude_id=None,db=None)
     invoice_key=normalize_invoice_number(invoice_no)
     try:
         rows=connection.execute('SELECT * FROM invoices').fetchall()
-        for existing in rows:
-            if exclude_id is not None and int(existing['id'])==int(exclude_id):
-                continue
-            if invoice_key and normalize_invoice_number(existing['invoice_no'])==invoice_key:
-                return existing
-            if source_hash and existing['source_hash'] and existing['source_hash']==source_hash:
-                return existing
+        eligible=[existing for existing in rows
+                  if exclude_id is None or int(existing['id'])!=int(exclude_id)]
+        # Exact invoice identity outranks a file hash that could belong to a
+        # bundled PDF or to an earlier parser result.
+        if invoice_key:
+            for existing in eligible:
+                if normalize_invoice_number(existing['invoice_no'])==invoice_key:
+                    return existing
+        if source_hash:
+            for existing in eligible:
+                if existing['source_hash'] and existing['source_hash']==source_hash:
+                    return existing
         return None
     finally:
         if own_connection:
@@ -1306,7 +1311,8 @@ def try_auto_save_imported_invoice(guess,source,source_hash):
     else:
         parsed_amt=parse_amount_value(str(raw_amount or ''))
         amount=float(parsed_amt) if parsed_amt is not None else 0.0
-    if amount<=0:
+    if not math.isfinite(amount) or amount<=0:
+        logger.warning('Automatic invoice import needs review: invalid amount invoice=%s',invoice_no)
         return False
     currency_candidate=str(guess.get('currency') or 'SEK').strip()
     currency=normalize_currency(currency_candidate) if is_valid_currency(currency_candidate) else 'SEK'
@@ -1381,6 +1387,9 @@ def enrich_ledger_invoice_from_pdf(row,guess,source,source_hash):
     if row is None or not isinstance(guess,dict):
         return False
     existing=dict(row)
+    invoice_key=normalize_invoice_number(guess.get('invoice_no'))
+    if not invoice_key or invoice_key!=normalize_invoice_number(existing.get('invoice_no')):
+        raise ValueError(_('Originalfakturans nummer stämmer inte med den sparade fakturan. Ingen uppdatering gjordes.'))
     has_reminder=bool(str(existing.get('p1_date') or '').strip())
     paid_val=float(existing.get('paid') or 0.0)
 
@@ -1414,6 +1423,8 @@ def enrich_ledger_invoice_from_pdf(row,guess,source,source_hash):
     else:
         parsed_amt=parse_amount_value(str(raw_amt or ''))
         pdf_amount=float(parsed_amt) if parsed_amt is not None else 0.0
+    if not math.isfinite(pdf_amount) or pdf_amount<0:
+        raise ValueError(_('Originalfakturans belopp är ogiltigt. Ingen uppdatering gjordes.'))
     existing_amount=float(existing.get('amount') or 0.0)
     existing_currency=normalize_currency(existing.get('currency') or 'SEK')
     if not has_reminder and paid_val<=0.005 and pdf_amount>0:
@@ -1441,14 +1452,14 @@ def enrich_ledger_invoice_from_pdf(row,guess,source,source_hash):
             'logo_file':guess.get('logo_file'),
         })
         new_email=_sanitize_auto_emails(contact_probe.get('email',''))
-        new_logo=contact_probe.get('logo_file') if contact_probe.get('logo_file') is not None else existing.get('logo_file')
+        new_logo=contact_probe.get('logo_file')
     else:
         contact_probe=apply_saved_customer_contact({
             'customer':new_customer,
-            'email':pdf_email or str(existing.get('email') or '').strip(),
-            'logo_file':guess.get('logo_file') if guess.get('logo_file') is not None else existing.get('logo_file'),
+            'email':str(existing.get('email') or '').strip() or pdf_email,
+            'logo_file':existing.get('logo_file') if existing.get('logo_file') is not None else guess.get('logo_file'),
         })
-        new_email=_sanitize_auto_emails(contact_probe.get('email',''))
+        new_email=_sanitize_auto_emails(existing.get('email') or contact_probe.get('email',''))
         new_logo=contact_probe.get('logo_file')
 
     if not has_reminder:
@@ -1526,6 +1537,9 @@ def enrich_ledger_invoice_from_pdf(row,guess,source,source_hash):
         invoice_id=existing['id'],invoice_no=existing['invoice_no'],
         customer=new_customer,customer_changed=customer_changed,
         has_note=bool(new_note),payment_terms=new_terms,
+        changed_fields=[name for name,before,after in zip(
+            ('customer','invoice_date','due_date','payment_terms','note','amount','currency','template_vendor','email','logo_file','customer_type','source','source_hash'),
+            before_state,after_state) if before!=after],
     )
     logger.info(
         'Replaced/enriched ledger invoice from PDF: invoice=%s old_customer=%s new_customer=%s terms=%s has_note=%s file=%s',
@@ -5197,8 +5211,8 @@ class ReminderApp(tk.Tk):
         columns=[(key,_(label)) for key,label in ledger_export.COLUMNS]
         try:
             written=ledger_export.write(selected,records,columns=columns,title=_('Kundreskontra — PayPamin Flow'))
-        except OSError as exc:
-            logger.error('Ledger export failed: %s',exc)
+        except Exception as exc:
+            logger.exception('Ledger export failed')
             messagebox.showerror(_('Kunde inte exportera'),_('Reskontrafilen kunde inte skrivas: {error}',error=exc),parent=self)
             return None
         if Path(selected).suffix.lower()=='.pdf':
@@ -6390,7 +6404,7 @@ class ReminderApp(tk.Tk):
             if not files:
                 if not automatic:messagebox.showinfo(_('Importmapp tom'),_('Lägg faktura-PDF:er i mappen:\n{folder}',folder=IMPORT_DIR),parent=self)
                 return
-            imported=skipped=failed=duplicates=paid_skipped=0
+            imported=skipped=failed=duplicates=paid_skipped=updated=0
             for path in files:
                 if not ui_is_alive(self):
                     logger.info('Import scan stopped because the window closed: imported=%d remaining=%d',imported,len(files)-imported)
@@ -6469,6 +6483,7 @@ class ReminderApp(tk.Tk):
                                         else:
                                             all_sections_resolved=False
                                     if enrich_ledger_invoice_from_pdf(duplicate,guess,link_source,link_hash):
+                                        updated+=1
                                         imported+=1
                                         continue
                                 duplicates+=1
@@ -6498,6 +6513,7 @@ class ReminderApp(tk.Tk):
                                         else:
                                             all_sections_resolved=False
                                         if enrich_ledger_invoice_from_pdf(post_zone_dup,guess,link_source,link_hash):
+                                            updated+=1
                                             imported+=1
                                             continue
                                     duplicates+=1
@@ -6535,13 +6551,13 @@ class ReminderApp(tk.Tk):
                             logger.exception('Could not remove original batch PDF after splitting: %s',path)
                 except Exception:
                     logger.exception('Import folder scan failed for %s',path.name);failed+=1
-            logger.info('Import folder scan complete: automatic=%s imported=%d duplicates=%d paid_skipped=%d skipped=%d failed=%d',automatic,imported,duplicates,paid_skipped,skipped,failed)
+            logger.info('Import folder scan complete: automatic=%s imported=%d updated=%d duplicates=%d paid_skipped=%d skipped=%d failed=%d',automatic,imported,updated,duplicates,paid_skipped,skipped,failed)
             self.refresh()
             # Automatic background imports stay non-blocking unless an error occurred;
             # manual scans always display the summary dialog.
             if not automatic or failed:
                 title=_('Automatisk import klar') if automatic else _('Skanning klar')
-                messagebox.showinfo(title,_('Importerade: {imported}\nDubbletter som inte importerades: {duplicates}\nBetalda som hoppades över: {paid}\nAvbrutna: {skipped}\nFel: {failed}',imported=imported,duplicates=duplicates,paid=paid_skipped,skipped=skipped,failed=failed),parent=self)
+                messagebox.showinfo(title,_('Importerade: {imported}\nNya fakturor: {new}\nUppdaterade fakturor: {updated}\nDubbletter som inte importerades: {duplicates}\nBetalda som hoppades över: {paid}\nAvbrutna: {skipped}\nFel: {failed}',imported=imported,new=imported-updated,updated=updated,duplicates=duplicates,paid=paid_skipped,skipped=skipped,failed=failed),parent=self)
             if not automatic or imported:
                 show_due_reminder_dialog(parent=self)
         finally:
@@ -6695,7 +6711,7 @@ class ReminderApp(tk.Tk):
             logger.exception('Invoice PDF read failed: %s',path)
             messagebox.showerror(_('Kunde inte läsa PDF'),_(str(e)));return
         multiple=len(candidates)>1
-        imported=skipped=failed=duplicates=paid_skipped=0
+        imported=skipped=failed=duplicates=paid_skipped=updated=0
         for section,guess,candidate_hash in candidates:
             try:
                 duplicate=find_duplicate_invoice(guess.get('invoice_no',''),candidate_hash)
@@ -6719,6 +6735,7 @@ class ReminderApp(tk.Tk):
                         resolved_source=str(Path(path).resolve())
                         if multiple:
                             if enrich_ledger_invoice_from_pdf(duplicate,guess,resolved_source,candidate_hash):
+                                updated+=1
                                 imported+=1
                                 continue
                         else:
@@ -6761,7 +6778,7 @@ class ReminderApp(tk.Tk):
                     messagebox.showerror(_('Kunde inte läsa PDF'),_(str(e)),parent=self);return
         if multiple:
             self.refresh()
-            messagebox.showinfo(_('Skanning klar'),_('Importerade: {imported}\nDubbletter som inte importerades: {duplicates}\nBetalda som hoppades över: {paid}\nAvbrutna: {skipped}\nFel: {failed}',imported=imported,duplicates=duplicates,paid=paid_skipped,skipped=skipped,failed=failed),parent=self)
+            messagebox.showinfo(_('Skanning klar'),_('Importerade: {imported}\nNya fakturor: {new}\nUppdaterade fakturor: {updated}\nDubbletter som inte importerades: {duplicates}\nBetalda som hoppades över: {paid}\nAvbrutna: {skipped}\nFel: {failed}',imported=imported,new=imported-updated,updated=updated,duplicates=duplicates,paid=paid_skipped,skipped=skipped,failed=failed),parent=self)
 
     def import_original_invoice(self):
         """Enrich one existing invoice row from its reviewed original invoice PDF."""

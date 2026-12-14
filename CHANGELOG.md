@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.22
+
+- Prefer invoice number over content hash during duplicate matching; reject mismatched numbers or non-finite/negative amounts before automatic ledger enrichment. Preserve existing same-customer email/logo choices; never reuse a previous customer's logo when the name changes. Record changed field names in activity logs.
+- Import receipts distinguish new and updated invoices while retaining the imported total.
+- Publish ledger PDFs and CSVs atomically so failed rendering/writes preserve the previous report. Reject symlink export targets.
+- Validate backup manifest type and size before reading/restoring; open source and validation databases in read-only mode. No changes to financial rules or local schemas.
+
 ## 0.7.21
 
 - Highlight overdue outstanding invoices in the PDF ledger with the app's light-red row tint and bold dark-red text across every cell. Evaluate against report date, not reminder stage or cached age; paid, future-due, due-today and invalid-date rows retain normal styling. CSV/data unchanged.

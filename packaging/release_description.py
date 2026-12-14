@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Förfallna obetalda fakturor markeras med röd bakgrund och röd fetstil i PDF-reskontran.
+Säkrare fakturaimport, tydligare importresultat och skydd mot ofullständiga exporter och felaktiga säkerhetskopior.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.

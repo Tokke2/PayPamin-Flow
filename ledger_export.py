@@ -7,12 +7,16 @@ reports via ReportLab.
 from __future__ import annotations
 
 import csv
+import os
+import tempfile
+from functools import wraps
 from collections.abc import Iterable, Mapping
 from datetime import date
 from pathlib import Path
 from xml.sax.saxutils import escape as xml_escape
 
 from i18n import _
+from quiet_faults import report_fault
 
 COLUMNS = (
     ("invoice_no", "Fakturanr"),
@@ -197,6 +201,32 @@ def rows_for(records: Iterable[Mapping], columns=COLUMNS):
         yield [cell(key, record.get(key, "")) for key, _ in columns]
 
 
+def _atomic_report(writer):
+    """Publish only a finished report; preserve an existing destination on error."""
+    @wraps(writer)
+    def publish(path, *args, **kwargs):
+        target=Path(path)
+        target.parent.mkdir(parents=True,exist_ok=True)
+        if target.is_symlink():
+            raise OSError(_('Exportmålet får inte vara en symbolisk länk.'))
+        descriptor, name=tempfile.mkstemp(prefix='.paypamin-ledger-',suffix=target.suffix,dir=target.parent)
+        os.close(descriptor)
+        temporary=Path(name)
+        try:
+            count=writer(temporary,*args,**kwargs)
+            with temporary.open('rb') as handle:
+                os.fsync(handle.fileno())
+            os.replace(temporary,target)
+            return count
+        finally:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                report_fault()
+    return publish
+
+
+@_atomic_report
 def write_csv(path: str | Path, records: Iterable[Mapping], columns=COLUMNS) -> int:
     """Write semicolon UTF-8-BOM CSV ready for Excel and LibreOffice."""
     items = list(records)
@@ -241,6 +271,7 @@ def summary_stats(records: Iterable[Mapping]) -> dict:
     }
 
 
+@_atomic_report
 def write_pdf(
     path: str | Path,
     records: Iterable[Mapping],

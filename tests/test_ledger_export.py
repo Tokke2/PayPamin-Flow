@@ -137,6 +137,66 @@ class LedgerExportUnitTests(unittest.TestCase):
                     self.assertTrue(spans)
                     self.assertTrue(all('Bold' in span['font'] and span['color']==0x991B1B for span in spans))
 
+    def test_failed_pdf_render_preserves_old_report_and_cleans_temp(self):
+        from reportlab.platypus import SimpleDocTemplate
+        with tempfile.TemporaryDirectory() as tmp:
+            target=Path(tmp)/'report.pdf'
+            target.write_bytes(b'previous report')
+            def fail(document,*args,**kwargs):
+                Path(document.filename).write_bytes(b'partial PDF')
+                raise ValueError('render failed')
+            with patch.object(SimpleDocTemplate,'build',new=fail):
+                with self.assertRaisesRegex(ValueError,'render failed'):
+                    ledger_export.write_pdf(target,[dict(invoice_no='1',amount=100,paid=0)])
+            self.assertEqual(target.read_bytes(),b'previous report')
+            self.assertEqual(list(Path(tmp).glob('.paypamin-ledger-*')),[])
+
+    def test_failed_csv_write_preserves_old_report_and_cleans_temp(self):
+        def lines(*args,**kwargs):
+            yield ['header']
+            raise OSError('disk error')
+        with tempfile.TemporaryDirectory() as tmp:
+            target=Path(tmp)/'report.csv'
+            target.write_bytes(b'previous CSV')
+            with patch.object(ledger_export,'rows_for',side_effect=lines):
+                with self.assertRaises(OSError):
+                    ledger_export.write_csv(target,[{}])
+            self.assertEqual(target.read_bytes(),b'previous CSV')
+            self.assertEqual(list(Path(tmp).glob('.paypamin-ledger-*')),[])
+
+    def test_failed_atomic_replace_keeps_report_and_releases_temp(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target=Path(tmp)/'report.csv'
+            target.write_bytes(b'previous CSV')
+            with patch.object(ledger_export.os,'replace',side_effect=PermissionError('file in use')):
+                with self.assertRaises(PermissionError):
+                    ledger_export.write_csv(target,[dict(invoice_no='2')])
+            self.assertEqual(target.read_bytes(),b'previous CSV')
+            self.assertEqual(list(Path(tmp).glob('.paypamin-ledger-*')),[])
+
+    def test_symlink_export_target_is_rejected_without_touching_referenced_file(self):
+        import os
+        if os.name == 'nt':
+            self.skipTest('Creating symlinks requires Windows developer mode or privileges')
+        with tempfile.TemporaryDirectory() as tmp:
+            original=Path(tmp)/'original.csv'
+            original.write_bytes(b'keep this file')
+            target=Path(tmp)/'report.csv'
+            target.symlink_to(original)
+            with self.assertRaises(OSError):
+                ledger_export.write_csv(target,[dict(invoice_no='2')])
+            self.assertTrue(target.is_symlink())
+            self.assertEqual(original.read_bytes(),b'keep this file')
+            self.assertEqual(list(Path(tmp).glob('.paypamin-ledger-*')),[])
+
+    def test_complete_export_replaces_previous_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target=Path(tmp)/'report.csv'
+            target.write_bytes(b'previous CSV')
+            self.assertEqual(ledger_export.write_csv(target,[dict(invoice_no='2')]),1)
+            self.assertNotEqual(target.read_bytes(),b'previous CSV')
+            self.assertEqual(list(Path(tmp).glob('.paypamin-ledger-*')),[])
+
 
 class LedgerExportCommandTests(unittest.TestCase):
     def setUp(self):
@@ -372,6 +432,15 @@ class LedgerExportCommandTests(unittest.TestCase):
         data=read_csv_rows(csv_path)
         age=data[0].index('Dagar förfallen')
         self.assertEqual(data[2][age],'')
+
+    def test_render_error_is_reported_and_no_viewer_is_opened(self):
+        target=self.workspace/'failed.pdf'
+        with patch.object(self.app.ledger_export,'write',side_effect=ValueError('render failed')), \
+             patch.object(self.app,'open_path') as opened, \
+             patch.object(self.app.messagebox,'showerror',create=True) as error:
+            self.assertIsNone(self.app.ReminderApp.export_ledger(self.owner,scope='all',target_path=target))
+        opened.assert_not_called()
+        error.assert_called_once()
 
     def test_open_failure_preserves_printable_pdf_and_reports_problem(self):
         target=self.workspace/'saved.pdf'

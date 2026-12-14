@@ -113,6 +113,39 @@ class LocalBackupTests(unittest.TestCase):
         self.assertEqual((self.paths.export_dir / "reminder-1001.pdf").read_bytes(), original)
         self.assertFalse(list(self.paths.safety_dir.glob("*.zip")))
 
+    def test_invalid_manifest_types_are_reported_without_touching_local_data(self):
+        source=create_backup(self.root/'valid.zip',self.paths)
+        original=self.paths.database.read_bytes()
+        for payload in ([],None,'not a manifest',42,{'application':'wrong'}):
+            with self.subTest(payload=payload):
+                invalid=self.root/'invalid.zip'
+                with zipfile.ZipFile(source) as src, zipfile.ZipFile(invalid,'w') as dest:
+                    for info in src.infolist():
+                        data=json.dumps(payload).encode() if info.filename==MANIFEST_MEMBER else src.read(info.filename)
+                        dest.writestr(info,data)
+                with self.assertRaises(BackupError):
+                    restore_backup(invalid,self.paths)
+                self.assertEqual(self.paths.database.read_bytes(),original)
+                self.assertEqual((self.paths.export_dir/'reminder-1001.pdf').read_bytes(),b'%PDF-reminder')
+        self.assertFalse(list(self.paths.safety_dir.glob('*.zip')))
+
+    def test_oversized_manifest_is_rejected_before_reading_or_restoring(self):
+        import app_backup
+        from unittest.mock import patch
+        source=create_backup(self.root/'large.zip',self.paths)
+        original=self.paths.database.read_bytes()
+        with patch.object(app_backup,'MAX_MANIFEST_BYTES',1), self.assertRaises(BackupError):
+            restore_backup(source,self.paths)
+        self.assertEqual(self.paths.database.read_bytes(),original)
+        self.assertFalse(list(self.paths.safety_dir.glob('*.zip')))
+
+    def test_missing_validation_database_is_not_created(self):
+        import app_backup
+        missing=self.root/'missing.sqlite3'
+        with self.assertRaises(BackupError):
+            app_backup._validate_database(missing)
+        self.assertFalse(missing.exists())
+
 
 if __name__ == "__main__":
     unittest.main()
