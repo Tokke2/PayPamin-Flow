@@ -5187,9 +5187,9 @@ class ReminderApp(tk.Tk):
         EXPORT_DIR.mkdir(parents=True,exist_ok=True)
         selected=str(target_path) if target_path else filedialog.asksaveasfilename(
             parent=self,title=_('Exportera reskontra'),initialdir=str(EXPORT_DIR),
-            initialfile=ledger_export.suggested_name(scope=chosen_scope,suffix='.pdf' if print_report else '.csv'),
-            defaultextension='.pdf' if print_report else '.csv',
-            filetypes=[(_('PDF-rapport'),'*.pdf')] if print_report else [(_('CSV-fil (Excel)'),'*.csv'),(_('PDF-rapport'),'*.pdf'),(_('Alla filer'),'*.*')],
+            initialfile=ledger_export.suggested_name(scope=chosen_scope,suffix='.pdf'),
+            defaultextension='.pdf',
+            filetypes=[(_('PDF-rapport'),'*.pdf')] if print_report else [(_('PDF-rapport'),'*.pdf'),(_('CSV-fil (Excel)'),'*.csv')],
         )
         if not selected:return None
         if print_report and Path(selected).suffix.lower()!='.pdf':
@@ -5201,7 +5201,7 @@ class ReminderApp(tk.Tk):
             logger.error('Ledger export failed: %s',exc)
             messagebox.showerror(_('Kunde inte exportera'),_('Reskontrafilen kunde inte skrivas: {error}',error=exc),parent=self)
             return None
-        if print_report:
+        if Path(selected).suffix.lower()=='.pdf':
             try:
                 open_path(Path(selected))
             except Exception as exc:

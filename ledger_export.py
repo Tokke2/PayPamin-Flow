@@ -314,13 +314,11 @@ def write_pdf(
         meta_lines.append(xml_escape("  |  ".join(currency_parts)))
 
     pdf_columns = (
-        ("invoice_no", "Fakturanr", 16), ("customer", "Kund", 37),
-        ("due_date", "Förfallodatum", 21), ("balance", "Saldo", 22),
-        ("currency", "Valuta", 12), ("overdue_days", "Dagar förfallen", 16),
-        ("reminder_count", "Påm.", 10),
-        ("p1_date", "P1 skapad", 23), ("p1_sent_date", "P1 skickad", 23),
-        ("p2_date", "P2 skapad", 23), ("p2_sent_date", "P2 skickad", 23),
-        ("paid_date", "Betaldatum", 22), ("payment_status", "Betalstatus", 23),
+        ("invoice_no", "Fakturanr", 19), ("customer", "Kund", 63),
+        ("amount", "Fakturabelopp", 29), ("balance", "Kvar att betala", 29),
+        ("currency", "Valuta", 14), ("due_date", "Förfallodatum", 31),
+        ("overdue_days", "Dagar förfallen", 24),
+        ("p1_sent_date", "P1 skickad", 31), ("p2_sent_date", "P2 skickad", 31),
     )
     table_rows = [[Paragraph(xml_escape(_(label)), header_style) for key_name, label, width in pdf_columns]]
     for record in items:
@@ -328,7 +326,7 @@ def write_pdf(
         for key, _label, _width in pdf_columns:
             value = record.get(key, "")
             style = cell_style
-            if key == "balance":
+            if key in ("amount", "balance"):
                 value = number(value)
                 style = right_style
             elif key == "reminder_count":

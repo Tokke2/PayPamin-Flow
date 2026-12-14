@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.20
+
+- Default ledger export to PDF and open saved PDFs automatically. Simplify printable columns to invoice number, customer, invoice amount, outstanding balance, currency, due date, overdue calendar days and confirmed P1/P2 sent dates. Explicit CSV export remains available.
+
 ## 0.7.19
 
 - Add Print customer ledger via a landscape A4 PDF opened in the default viewer. Show distinct created and confirmed-sent P1/P2 dates and calendar days overdue for outstanding balances in PDF/CSV; paid or invalid-date rows have blank age. Printing requires review in the PDF viewer. Local data unchanged.

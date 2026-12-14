@@ -240,6 +240,7 @@ class LedgerExportCommandTests(unittest.TestCase):
     def test_pdf_export_writes_readable_landscape_ledger_report_with_reminders_and_dates(self):
         pdf_target = self.workspace / "export" / "reskontra.pdf"
         with (
+            patch.object(self.app, "open_path") as opened,
             patch.object(self.app, "log_activity", create=True),
             patch.object(self.app.messagebox, "showinfo", create=True),
         ):
@@ -252,9 +253,13 @@ class LedgerExportCommandTests(unittest.TestCase):
         self.assertIn("Kundreskontra", text)
         self.assertIn("Totalt antal påminnelser: 3", text)
         self.assertIn("7001", text)
-        self.assertIn("2026-11-16", text)
+        self.assertIn("2026-11-17", text)
+        self.assertNotIn("2026-11-16", text)
+        self.assertIn("Fakturabelopp", text)
+        self.assertIn("Kvar att betala", ' '.join(text.split()))
+        opened.assert_called_once_with(pdf_target)
         self.assertIn("7002", text)
-        self.assertIn("2026-11-20", text)
+        self.assertIn("2026-11-08", text)
 
     def test_english_ui_translates_ledger_export_headers_and_statuses(self):
         set_language("en")
@@ -270,6 +275,22 @@ class LedgerExportCommandTests(unittest.TestCase):
         self.assertIn("Reminder count", rows[0])
         self.assertIn("Latest reminder date", rows[0])
         self.assertIn("Payment date", rows[0])
+
+    def test_standard_export_defaults_to_pdf_and_opens_after_creation(self):
+        target=self.workspace/'default.pdf'
+        ask=Mock(return_value=str(target))
+        def check_saved(path):
+            self.assertTrue(path.is_file())
+            with fitz.open(path) as pdf:
+                self.assertGreater(len(pdf),0)
+        with patch.object(self.app,'filedialog',SimpleNamespace(asksaveasfilename=ask)), \
+             patch.object(self.app,'open_path',side_effect=check_saved) as opened, \
+             patch.object(self.app.messagebox,'showinfo',create=True):
+            self.assertEqual(self.app.ReminderApp.export_ledger(self.owner,scope='all'),target)
+        self.assertEqual(ask.call_args.kwargs['defaultextension'],'.pdf')
+        self.assertTrue(ask.call_args.kwargs['initialfile'].endswith('.pdf'))
+        self.assertEqual(ask.call_args.kwargs['filetypes'][0][1],'*.pdf')
+        opened.assert_called_once_with(target)
 
     def test_print_command_defaults_to_pdf_and_opens_saved_report(self):
         target=self.workspace/'print.pdf'
