@@ -214,7 +214,8 @@ def _atomic_report(writer):
         temporary=Path(name)
         try:
             count=writer(temporary,*args,**kwargs)
-            with temporary.open('rb') as handle:
+            # Windows _commit (os.fsync) requires a writable file descriptor.
+            with temporary.open('r+b') as handle:
                 os.fsync(handle.fileno())
             os.replace(temporary,target)
             return count

@@ -189,6 +189,21 @@ class LedgerExportUnitTests(unittest.TestCase):
             self.assertEqual(original.read_bytes(),b'keep this file')
             self.assertEqual(list(Path(tmp).glob('.paypamin-ledger-*')),[])
 
+    def test_report_fsync_uses_a_writable_descriptor_on_all_platforms(self):
+        import os
+        real_fsync=os.fsync
+        def require_writable(descriptor):
+            # A zero-byte write checks descriptor access without changing bytes.
+            os.write(descriptor,b'')
+            real_fsync(descriptor)
+        with tempfile.TemporaryDirectory() as tmp:
+            for suffix in ('.pdf','.csv'):
+                with self.subTest(suffix=suffix), patch.object(ledger_export.os,'fsync',side_effect=require_writable) as sync:
+                    target=Path(tmp)/('report'+suffix)
+                    self.assertEqual(ledger_export.write(target,[dict(invoice_no='2')]),1)
+                    sync.assert_called_once()
+                    self.assertGreater(target.stat().st_size,0)
+
     def test_complete_export_replaces_previous_report(self):
         with tempfile.TemporaryDirectory() as tmp:
             target=Path(tmp)/'report.csv'
