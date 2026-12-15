@@ -166,6 +166,7 @@ from accessibility import (
     ResponsiveGrid,
     ResponsiveActions,
     layout_spacing,
+    bind_context_menu_keys,
     ScrollableForm,
     apply_widget_contrast,
     choose_font_family,
@@ -5208,8 +5209,7 @@ class ReminderApp(tk.Tk):
         self.tree.bind('<Configure>',self._on_invoice_tree_configure,add='+')
         self.tree.bind('<<TreeviewSelect>>',lambda e:self.show_detail())
         self.tree.bind('<Delete>',lambda e:self.delete_invoice())
-        self.tree.bind('<Shift-F10>',self.show_selected_row_context_menu)
-        self.tree.bind('<App>',self.show_selected_row_context_menu)
+        bind_context_menu_keys(self.tree,self.show_selected_row_context_menu)
         self.tree.bind('<Button-3>',self.show_row_context_menu)
         self.tree.bind('<Button-2>',self.show_row_context_menu)
         enable_treeview_features(

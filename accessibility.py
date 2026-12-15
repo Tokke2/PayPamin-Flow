@@ -979,6 +979,13 @@ def layout_spacing(width, height, scale=1.0):
     return LayoutSpacing(*(max(1, round(value * scale)) for value in values), compact)
 
 
+def bind_context_menu_keys(widget, callback, platform_name=None):
+    """Shift-F10 is portable; Tk's App keysym exists only on Windows."""
+    widget.bind('<Shift-F10>', callback)
+    if (platform_name or sys.platform).startswith('win'):
+        widget.bind('<App>', callback)
+
+
 def action_rows(widths, available_width, gap=8):
     """Partition controls without the cross-row column-width trap of one grid."""
     rows = []; row = []; used = 0

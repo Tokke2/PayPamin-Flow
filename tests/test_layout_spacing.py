@@ -3,10 +3,18 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from accessibility import ResponsiveActions, action_rows, layout_spacing
+from accessibility import ResponsiveActions, action_rows, layout_spacing, bind_context_menu_keys
 
 
 class LayoutSpacingTests(unittest.TestCase):
+    def test_context_menu_key_binding_never_uses_windows_app_keysym_elsewhere(self):
+        for platform in ('linux', 'darwin', 'win32'):
+            widget=Mock();callback=Mock()
+            bind_context_menu_keys(widget,callback,platform)
+            expected=['<Shift-F10>', '<App>'] if platform=='win32' else ['<Shift-F10>']
+            self.assertEqual([call.args[0] for call in widget.bind.call_args_list],expected)
+            self.assertTrue(all(call.args[1] is callback for call in widget.bind.call_args_list))
+
     def test_large_work_area_has_more_breathing_room_than_laptop(self):
         roomy = layout_spacing(1920, 1080)
         compact = layout_spacing(1280, 720)
