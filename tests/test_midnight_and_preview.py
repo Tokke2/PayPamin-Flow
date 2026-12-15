@@ -31,6 +31,25 @@ class MidnightTests(unittest.TestCase):
         self.assertEqual(next_midnight_delay_ms(datetime(2026, 10, 25, tzinfo=zone)), 25 * 60 * 60 * 1000)
 
 
+class PreviewDialogBoundsTests(unittest.TestCase):
+    def test_small_hidpi_and_secondary_work_areas_never_overflow(self):
+        for area in ((0,0,800,560),(0,0,1366,728),(-1920,40,1920,1040),(300,200,640,480)):
+            for preferred in (1280,1920,2560):
+                with self.subTest(area=area,preferred=preferred):
+                    x,y,w,h=accessibility.preview_dialog_bounds(area,preferred)
+                    left,top,width,height=area
+                    self.assertGreater(w,0)
+                    self.assertGreater(h,0)
+                    self.assertGreaterEqual(x,left)
+                    self.assertGreaterEqual(y,top)
+                    self.assertLessEqual(x+w,left+width)
+                    self.assertLessEqual(y+h,top+height)
+                    self.assertEqual(h,height-24)
+
+    def test_unusually_tiny_work_area_still_has_positive_bounds(self):
+        self.assertEqual(accessibility.preview_dialog_bounds((0,0,1,1),1280),(0,0,1,1))
+
+
 class PreviewScaleTests(unittest.TestCase):
     def test_small_viewports_fit_without_artificial_minimum_zoom(self):
         scale = accessibility.preview_raster_scale(600, 900, 180, 240)

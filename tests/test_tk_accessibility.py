@@ -186,6 +186,57 @@ class RealTkAccessibilityTests(unittest.TestCase):
         other = ttk.Frame()
         self.assertIsNone(surface._on_mousewheel(type("Event", (), {"widget": other, "delta": -120, "num": None})()))
 
+    def test_pdf_sidebar_overflow_keeps_last_field_reachable_and_actions_fixed(self):
+        import ast
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        dialog=self.track(tk.Toplevel(self.root))
+        actions=ttk.Frame(dialog,height=40);actions.pack(fill='x')
+        ttk.Button(actions,text='Link original').pack()
+        body=ttk.Frame(dialog);body.pack(fill='both',expand=True)
+        body.columnconfigure(0,weight=3);body.columnconfigure(1,weight=2)
+        body.rowconfigure(0,weight=1)
+        ttk.Frame(body,width=400).grid(row=0,column=0,sticky='nsew')
+        source=Path(__file__).resolve().parents[1]/'paypamin_flow.py'
+        tree=ast.parse(source.read_text(encoding='utf-8'))
+        preview=next(node for node in ast.walk(tree) if isinstance(node,ast.FunctionDef) and node.name=='preview_invoice')
+        def assignment(node,name):
+            return isinstance(node,ast.Assign) and any(isinstance(t,ast.Name) and t.id==name for t in node.targets)
+        start=next(i for i,node in enumerate(preview.body) if assignment(node,'right_panel_w'))
+        stop=next(i for i,node in enumerate(preview.body) if isinstance(node,ast.FunctionDef) and node.name=='load_selected_profile')
+        table=next(i for i,node in enumerate(preview.body) if assignment(node,'field_table'))
+        end=next(i for i,node in enumerate(preview.body) if assignment(node,'pending'))
+        fields={'Invoice number':'invoice_no','Amount':'amount','Currency':'currency',
+                'Invoice date':'invoice_date','Due date':'due_date','Terms':'payment_terms',
+                'Customer name':'customer','Invoice text':'note','Supplier org.no':'org_number','Bankgiro':'bankgiro_number'}
+        with TemporaryDirectory() as temporary:
+            env=dict(tk=tk,ttk=ttk,ScrollableForm=ScrollableForm,win=dialog,body=body,
+                     self=SimpleNamespace(_px=lambda n:n),preview_w=900,SVG_DIR=Path(temporary),
+                     initial_profile=None,guess={key:'Long field value for wrapping' for key in fields.values()},
+                     org_var=tk.StringVar(value='1234567890'),bg_var=tk.StringVar(value='12345678'),
+                     fields=fields,result_labels={},status=tk.StringVar(value='Mark a field'),activate_field=Mock(),
+                     _=lambda text,**values:text.format(**values))
+            exec(compile(ast.Module(body=preview.body[start:stop]+preview.body[table:end],type_ignores=[]),'real_sidebar','exec'),env)
+            dialog.geometry('900x360+20+20')
+            dialog.update()
+            surface=env['right_surface']
+            self.assertGreater(surface.canvas.winfo_height(),1)
+            self.assertLess(surface.canvas.yview()[1],1.0)
+            top=actions.winfo_rooty()
+            target=env['result_labels']['customer']
+            before=surface.canvas.yview()[0]
+            target.event_generate('<Button-5>',x=2,y=2)
+            dialog.update()
+            self.assertGreater(surface.canvas.yview()[0],before)
+            surface.canvas.yview_moveto(1.0)
+            dialog.update()
+            final=env['result_labels']['bankgiro_number']
+            self.assertLess(final.winfo_rooty(),surface.canvas.winfo_rooty()+surface.canvas.winfo_height())
+            self.assertGreaterEqual(final.winfo_rooty(),surface.canvas.winfo_rooty())
+            self.assertEqual(actions.winfo_rooty(),top)
+
     def test_real_work_area_is_a_usable_rectangle_inside_the_screen(self):
         screen_width, screen_height = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
         left, top, width, height = monitor_work_area(self.root)

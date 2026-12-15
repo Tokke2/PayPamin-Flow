@@ -18,6 +18,17 @@ MAX_PREVIEW_PIXELS = 12_000_000
 MAX_PREVIEW_AXIS = 8192
 
 
+def preview_dialog_bounds(work_area, preferred_width, margin=12):
+    """Keep PDF dialogs inside the actual work area, also below old minimums."""
+    left, top, width, height = map(int, work_area)
+    inset = max(0, min(int(margin), (width - 1) // 2, (height - 1) // 2))
+    available_width = max(1, width - inset * 2)
+    available_height = max(1, height - inset * 2)
+    dialog_width = min(available_width, max(1, int(preferred_width)))
+    return (left + (width - dialog_width) // 2, top + inset,
+            dialog_width, available_height)
+
+
 def preview_raster_scale(page_width, page_height, viewport_width, viewport_height, zoom=1.0):
     """Fit in real canvas pixels, with zoom and a strict raster memory budget.
 

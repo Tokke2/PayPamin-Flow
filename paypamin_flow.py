@@ -158,6 +158,7 @@ from accessibility import (
     FONT_SCALE_SETTING,
     SYSTEM_CONTRAST_POLL_INTERVAL_MS,
     preview_raster_scale,
+    preview_dialog_bounds,
     ResponsiveGrid,
     ScrollableForm,
     apply_widget_contrast,
@@ -4048,7 +4049,10 @@ class ReminderApp(tk.Tk):
         )
         intro.pack(anchor='w',fill='x',pady=(12,0));self._wrap_to_width(intro,minimum=320)
         body=ttk.Frame(form,padding=(24,0,24,0));body.pack(fill='x')
-        left=ttk.Frame(body);left.pack(side='left',fill='both',expand=True)
+        body.columnconfigure(0,weight=3)
+        body.columnconfigure(1,weight=2)
+        body.rowconfigure(0,weight=1)
+        left=ttk.Frame(body);left.grid(row=0,column=0,sticky='nsew')
         right=ttk.Frame(body);right.pack(side='left',anchor='n',padx=(16,0))
 
         # The amount decides the Swish code and the PayPal link, which is why it
@@ -6102,17 +6106,26 @@ class ReminderApp(tk.Tk):
         if not initial_bg and len(suggested_bgs)==1:initial_bg=format_bankgiro_number(next(iter(suggested_bgs)))
         win=self._new_toplevel(_('Förhandsgranska faktura – markera fält att läsa'))
         area_left,area_top,area_w,area_h=monitor_work_area(self)
-        preview_w=min(max(780,area_w-48),self._px(1160))
-        preview_h=min(max(560,area_h-48),self._px(860))
-        win.geometry(f'{preview_w}x{preview_h}+{area_left+max(0,(area_w-preview_w)//2)}+{area_top+max(0,(area_h-preview_h)//2)}')
+        preview_x,preview_y,preview_w,preview_h=preview_dialog_bounds((area_left,area_top,area_w,area_h),self._px(1280))
+        win.geometry(f'{preview_w}x{preview_h}{preview_x:+d}{preview_y:+d}')
         win.minsize(min(preview_w,self._px(780)),min(preview_h,self._px(540)))
         # Reserve actions before the expanding PDF/sidebar, including short displays.
         link_target=preview_invoice_ledger_target(guess)
         actions=ttk.Frame(win,padding=(12,8));actions.pack(fill='x')
         primary_label=_('Koppla original → reskontra och spara mall') if link_target else _('Spara mall och fortsätt')
-        ttk.Button(actions,text=primary_label,command=lambda:finish(True),style='Accent.TButton').pack(side='left',padx=(0,8))
-        ttk.Button(actions,text=_('Fortsätt utan att spara mall'),command=lambda:finish(False)).pack(side='left',padx=(0,8))
-        ttk.Button(actions,text=_('Avbryt importen'),command=lambda:cancel_preview()).pack(side='right')
+        primary_action=ttk.Button(actions,text=primary_label,command=lambda:finish(True),style='Accent.TButton')
+        secondary_action=ttk.Button(actions,text=_('Fortsätt utan att spara mall'),command=lambda:finish(False))
+        cancel_action=ttk.Button(actions,text=_('Avbryt importen'),command=lambda:cancel_preview())
+        def arrange_actions(event=None):
+            width=event.width if event is not None else preview_w-24
+            wide=width>=sum(button.winfo_reqwidth() for button in (primary_action,secondary_action,cancel_action))+24
+            primary_action.grid(row=0,column=0,columnspan=1 if wide else 2,sticky='ew',padx=(0,6),pady=2)
+            secondary_action.grid(row=0 if wide else 1,column=1 if wide else 0,sticky='w',padx=(0,6),pady=2)
+            cancel_action.grid(row=0 if wide else 1,column=2 if wide else 1,sticky='e',pady=2)
+            actions.columnconfigure(0,weight=1)
+            actions.columnconfigure(1,weight=0 if wide else 1)
+        actions.bind('<Configure>',arrange_actions)
+
         link_summary=tk.StringVar()
         def update_link_summary():
             if link_target:
@@ -6128,7 +6141,6 @@ class ReminderApp(tk.Tk):
         vendor_var=tk.StringVar(value=original_vendor)
         vendor_combo=ttk.Combobox(top,textvariable=vendor_var,width=32,values=sorted((profile['vendor'] for profile in supplier_profiles),key=str.casefold))
         vendor_combo.pack(side='left',padx=7)
-        ttk.Label(top,text=_('Dra en ruta över värdet. Sparade rutor kan återanvändas för samma mall.')).pack(side='left',padx=8)
         identifiers=ttk.Frame(win,padding=(12,0,12,4));identifiers.pack(fill='x')
         learning_note=getattr(self,'_supplier_learning_note',None)
         self._supplier_learning_note=None
@@ -6143,7 +6155,6 @@ class ReminderApp(tk.Tk):
         ttk.Label(identifiers,text=_('Bankgiro:')).pack(side='left')
         bg_var=tk.StringVar(value=initial_bg)
         ttk.Entry(identifiers,textvariable=bg_var,width=15).pack(side='left',padx=5)
-        ttk.Label(identifiers,text=_('Kontrollera förslagen före sparning.')).pack(side='left',padx=12)
         if required_customer:
             ttk.Label(win,text=_('Kundnamnet kunde inte läsas från originalfakturan. Markera Kundnamn i PDF:en och spara mallen för kommande fakturor. Reskontrans namn används inte som ersättning.'),wraplength=preview_w-32,style='BodyBold.TLabel').pack(fill='x',padx=12,pady=4)
         body=ttk.Frame(win,padding=(10,0,10,6));body.pack(fill='both',expand=True)
@@ -6158,11 +6169,12 @@ class ReminderApp(tk.Tk):
         ttk.Label(nav,textvariable=zoom_var).pack(side='left',padx=4)
         ttk.Button(nav,text='+',command=lambda:change_zoom(0.25)).pack(side='left',padx=(2,4))
         ttk.Button(nav,text=_('Passa sida'),command=lambda:reset_zoom()).pack(side='left')
-        ttk.Label(nav,text=_('Markera fält:')).pack(side='left',padx=(18,5))
+        field_nav=ttk.Frame(left);field_nav.pack(fill='x')
+        ttk.Label(field_nav,text=_('Markera fält:')).pack(side='left',padx=(0,5))
         fields={_('Fakturanummer'):'invoice_no',_('Belopp (ATT BETALA)'):'amount',_('Valuta'):'currency',_('Fakturadatum'):'invoice_date',_('Förfallodatum'):'due_date',_('Betalningsvillkor'):'payment_terms',_('Kundnamn'):'customer',_('Fakturatext / Avser'):'note',_('Org.nr (leverantör)'):'org_number',_('Bankgiro (leverantör)'):'bankgiro_number'}
         field_labels={key:label for label,key in fields.items()}
         field_var=tk.StringVar(value=_('Kundnamn') if required_customer else _('Belopp (ATT BETALA)'))
-        ttk.Combobox(nav,textvariable=field_var,state='readonly',values=list(fields),width=24).pack(side='left')
+        ttk.Combobox(field_nav,textvariable=field_var,state='readonly',values=list(fields),width=24).pack(side='left')
         canvas_wrap=ttk.Frame(left);canvas_wrap.pack(fill='both',expand=True,pady=5)
         canvas=tk.Canvas(canvas_wrap,width=self._px(640),height=self._px(650),bg='#dfe3ea',highlightthickness=2,highlightcolor='#005a9c',takefocus=1)
         canvas_ysb=ttk.Scrollbar(canvas_wrap,orient='vertical',command=canvas.yview)
@@ -6170,9 +6182,15 @@ class ReminderApp(tk.Tk):
         canvas.configure(yscrollcommand=canvas_ysb.set,xscrollcommand=canvas_xsb.set)
         canvas_ysb.pack(side='right',fill='y');canvas_xsb.pack(side='bottom',fill='x')
         canvas.pack(side='left',fill='both',expand=True)
-        right_panel_w=max(255,self._px(265))
-        right_wrap_w=right_panel_w-28
-        right=ttk.Frame(body,width=right_panel_w,padding=(10,4));right.pack(side='right',fill='y')
+        right_panel_w=min(self._px(430),max(220,int(preview_w*.42)))
+        right_wrap_w=max(120,right_panel_w-32)
+        right_host=ttk.Frame(body,width=right_panel_w)
+        right_host.grid(row=0,column=1,sticky='nsew',padx=(8,0))
+        right_host.grid_propagate(False)
+        right_surface=ScrollableForm(right_host,tk,ttk,padding=(8,4))
+        right=right_surface.form
+        for sequence in ('<MouseWheel>','<Button-4>','<Button-5>'):
+            win.bind(sequence,right_surface._on_mousewheel,add='+')
         ttk.Label(right,text=_('Avlästa värden'),style='Heading.TLabel').pack(anchor='w',pady=(0,8))
         logo_files=sorted(p.name for p in SVG_DIR.glob('*.svg') if p.is_file())
         mapped_logo=initial_profile.get('logo_file') if initial_profile else ''
@@ -6217,15 +6235,18 @@ class ReminderApp(tk.Tk):
             messagebox.showinfo(_('Ingen bildlogotypmatchning'),_('Logotypen i PDF:en kunde inte matchas entydigt. Kontrollera den tekniska loggen eller välj leverantör manuellt.'),parent=win)
         def activate_field(label):
             field_var.set(label);status.set(_('Markera värdet för: {label}',label=label))
-        for label,key in fields.items():
-            row=ttk.Frame(right);row.pack(fill='x',pady=(4,0))
-            ttk.Label(row,text=label,style='BodyBold.TLabel').pack(side='left',anchor='w')
-            ttk.Button(row,text=_('Markera'),command=lambda name=label:activate_field(name)).pack(side='right')
-            # Identifier values already have editable fields at the top; avoid a duplicate row here.
-            if key in ('org_number','bankgiro_number'):continue
-            lab=ttk.Label(right,text=str(guess.get(key,'') or '—'),wraplength=right_wrap_w,style='Sub.TLabel');lab.pack(anchor='w')
+        field_table=ttk.Frame(right);field_table.pack(fill='x',pady=4)
+        field_table.columnconfigure(1,weight=1)
+        value_wrap=max(75,int(right_wrap_w*.42))
+        for index,(label,key) in enumerate(fields.items()):
+            ttk.Label(field_table,text=label,wraplength=max(90,int(right_wrap_w*.34)),style='BodyBold.TLabel').grid(row=index,column=0,sticky='w',padx=(0,5),pady=3)
+            value=org_var if key=='org_number' else bg_var if key=='bankgiro_number' else None
+            lab=ttk.Label(field_table,text=str(guess.get(key,'') or '—'),wraplength=value_wrap,style='Sub.TLabel')
+            if value is not None:lab.configure(textvariable=value)
+            lab.grid(row=index,column=1,sticky='w',padx=(0,5),pady=3)
+            ttk.Button(field_table,text=_('Markera'),command=lambda name=label:activate_field(name)).grid(row=index,column=2,sticky='e',pady=3)
             result_labels[key]=lab
-        ttk.Label(right,textvariable=status,wraplength=right_wrap_w,style='Sub.TLabel').pack(anchor='w',pady=8)
+        ttk.Label(right,textvariable=status,wraplength=right_wrap_w,style='Sub.TLabel').pack(anchor='w',pady=4)
         pending={};state={'page':available_pages[0],'scale':1.0,'zoom':1.0,'photo':None,'start':None,'rect':None,'image_w':1,'image_h':1,'closed':False,'render_job':None,'render_key':None}
         def close_preview():
             if state['closed']:return
@@ -6411,6 +6432,7 @@ class ReminderApp(tk.Tk):
         win.protocol('WM_DELETE_WINDOW',lambda:cancel_preview())
         try:
             win.update_idletasks()
+            arrange_actions()
             render_page()
             # Grab only after the complete preview has rendered successfully.
             win.grab_set()

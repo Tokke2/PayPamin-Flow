@@ -259,6 +259,19 @@ class CustomerLearningTests(unittest.TestCase):
         buttons[2][1]['command']()
         env['cancel_preview'].assert_called_once()
 
+    def test_top_actions_wrap_without_losing_buttons_on_narrow_dialog(self):
+        env, buttons = self.top_actions(dict(invoice_no='NEW-1',customer='Testkund'))
+        for parent, options, widget in buttons:
+            widget.winfo_reqwidth.return_value=200
+        env['arrange_actions'](SimpleNamespace(width=500))
+        self.assertEqual(buttons[0][2].grid.call_args.kwargs['columnspan'],2)
+        self.assertEqual(buttons[1][2].grid.call_args.kwargs['row'],1)
+        self.assertEqual(buttons[2][2].grid.call_args.kwargs['row'],1)
+        env['arrange_actions'](SimpleNamespace(width=1000))
+        self.assertEqual(buttons[0][2].grid.call_args.kwargs['columnspan'],1)
+        self.assertEqual(buttons[1][2].grid.call_args.kwargs['row'],0)
+        self.assertEqual(buttons[2][2].grid.call_args.kwargs['row'],0)
+
     def test_new_invoice_top_action_does_not_claim_to_replace_a_ledger_row(self):
         env, buttons = self.top_actions(dict(invoice_no='NEW-1', customer='Ny Testkund'))
         self.assertEqual(buttons[0][1]['text'], 'Spara mall och fortsätt')

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.25
+
+- Fit the PDF learning dialog to the actual monitor work area. Keep top actions responsive and give the field picker its own row.
+- Use compact field/value/mark rows and an independently scrollable sidebar, so customer, invoice text and supplier identifier fields remain reachable on short displays or larger text settings. Financial and import behaviour unchanged.
+
 ## 0.7.24
 
 - Move PDF preview actions to a fixed top row so linking and template saving no longer disappear below the field list. For a matching ledger invoice, show an explicit link-and-save-template action and the ledger-to-original customer-name replacement. Payments and reminder history are unchanged.
