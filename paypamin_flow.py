@@ -164,6 +164,8 @@ from accessibility import (
     preview_raster_scale,
     preview_dialog_bounds,
     ResponsiveGrid,
+    ResponsiveActions,
+    layout_spacing,
     ScrollableForm,
     apply_widget_contrast,
     choose_font_family,
@@ -3261,12 +3263,20 @@ class ReminderApp(tk.Tk):
             existing.lift();return
         w=self._new_toplevel(_('Företagsprofiler'));self._company_manager=w
         w.resizable(True,True)
-        surface=ScrollableForm(w,tk,ttk,padding=16);form=surface.form
+        space=ReminderApp._layout_spacing(self,w)
+        footer=ttk.Frame(w,padding=(space.page,space.gap));footer.pack(side='bottom',fill='x')
+        ttk.Separator(w,orient='horizontal').pack(side='bottom',fill='x')
+        surface=ScrollableForm(w,tk,ttk,padding=space.page);form=surface.form
         ttk.Label(form,text=_('Aktivt företag: {name}',name=self.active_company_name()),style='Heading.TLabel',wraplength=520).pack(anchor='w',pady=(0,8))
         ttk.Label(form,text=_('Varje företag har egen reskontra, inställningar, journal, logotyper och import-/exportmappar. Befintliga data ligger kvar i det första företaget. Bara det aktiva företagets importmapp bevakas.'),wraplength=520,justify='left').pack(fill='x',pady=(0,12))
-        combo=ttk.Combobox(form,state='readonly',width=40);combo.pack(fill='x')
+        selection=ttk.LabelFrame(form,text=_('Välj företag'),padding=space.gap);selection.pack(fill='x',pady=(space.gap,space.section))
+        combo=ttk.Combobox(selection,state='readonly',width=40);combo.pack(fill='x',pady=(0,space.gap))
+        management=ttk.Frame(selection);management.pack(fill='x')
+        folder_group=ttk.LabelFrame(form,text=_('Företagets importmapp'),padding=space.gap);folder_group.pack(fill='x')
         folder=tk.StringVar()
-        ttk.Label(form,textvariable=folder,wraplength=520,justify='left',style='Sub.TLabel').pack(fill='x',pady=8)
+        folder_label=ttk.Label(folder_group,textvariable=folder,wraplength=480,justify='left',style='Sub.TLabel')
+        folder_label.pack(fill='x',pady=(0,space.gap))
+        folder_label.bind('<Configure>',lambda e:folder_label.configure(wraplength=max(120,e.width)))
         profiles=[]
         def selected():
             index=combo.current()
@@ -3314,11 +3324,13 @@ class ReminderApp(tk.Tk):
                 logger.exception('Could not open company import directory')
                 messagebox.showerror(_('Företagsprofiler'),str(exc),parent=w)
         combo.bind('<<ComboboxSelected>>',show_folder)
-        ttk.Button(form,text=_('Nytt företag…'),command=create).pack(fill='x',pady=3)
-        ttk.Button(form,text=_('Byt företagsnamn…'),command=rename).pack(fill='x',pady=3)
-        ttk.Button(form,text=_('Öppna vald importmapp'),command=open_folder).pack(fill='x',pady=3)
-        ttk.Button(form,text=_('Byt till valt företag'),command=lambda:self.start_company_switch(selected().id,w) if selected() else None,style='Accent.TButton').pack(fill='x',pady=(10,3))
-        ttk.Button(form,text=_('Stäng'),command=w.destroy).pack(fill='x',pady=3)
+        create_button=ttk.Button(management,text=_('Nytt företag…'),command=create)
+        rename_button=ttk.Button(management,text=_('Byt företagsnamn…'),command=rename,style='Quiet.TButton')
+        ResponsiveActions(management,(create_button,rename_button),ttk.Frame,gap=space.gap,row_gap=space.row)
+        ttk.Button(folder_group,text=_('Öppna vald importmapp'),command=open_folder).pack(anchor='w')
+        switch_button=ttk.Button(footer,text=_('Byt till valt företag'),command=lambda:self.start_company_switch(selected().id,w) if selected() else None,style='Accent.TButton')
+        close_button=ttk.Button(footer,text=_('Stäng'),command=w.destroy)
+        ResponsiveActions(footer,(switch_button,close_button),ttk.Frame,gap=space.gap,row_gap=space.row,horizontal_padding=space.page*2,align='right')
         reload();w.grab_set()
 
     def start_company_switch(self,identity,manager=None):
@@ -3908,9 +3920,15 @@ class ReminderApp(tk.Tk):
         window.after_idle(lambda: self._finalize_toplevel(window,_from_idle=True))
         return window
 
+    def _layout_spacing(self,window=None):
+        area=monitor_work_area(window if window is not None else self)
+        scale=getattr(self,'dpi_scale',1.0)*getattr(self,'ui_font_scale',1.0)
+        return layout_spacing(area[2],area[3],scale)
+
     def _dialog_form(self,window,padding=20):
         """Return a scrollable form so large text never hides dialog actions."""
-        return ScrollableForm(window,tk,ttk,padding=padding).form
+        spacing=ReminderApp._layout_spacing(self,window)
+        return ScrollableForm(window,tk,ttk,padding=(spacing.page,max(padding,spacing.section) if not spacing.compact else min(padding,spacing.page))).form
 
     def _apply_initial_main_geometry(self):
         """Open the main window at full usable screen height and content-adapted width.
@@ -5082,71 +5100,62 @@ class ReminderApp(tk.Tk):
     def build(self):
         self._build_menu()
         background=window_palette(self)['background']
-        header=ttk.Frame(self,padding=(24,18,24,12)); header.pack(fill='x')
+        space=ReminderApp._layout_spacing(self)
+        header=ttk.Frame(self,padding=(space.page,space.section,space.page,space.gap)); header.pack(fill='x')
+        brand=ttk.Frame(header);brand.grid(row=0,column=0,sticky='w')
+        header_actions=ttk.Frame(header);header_actions.grid(row=0,column=1,sticky='e')
+        header.columnconfigure(0,weight=1)
         # The brand band is painted by Tk itself, so the two image labels keep
         # their own reference: a theme change repaints them with the window.
         self._header_backgrounds=[]
         if self._brand_logo:
-            label=tk.Label(header,image=self._brand_logo,bg=background,borderwidth=0)
+            label=tk.Label(brand,image=self._brand_logo,bg=background,borderwidth=0)
             label.pack(side='left',padx=(0,10))
             self._header_backgrounds.append(label)
             reg=getattr(self,'_register_brand_logo_widget',None)
             if callable(reg):reg(label)
         else:
             if self._header_icon:
-                label=tk.Label(header,image=self._header_icon,bg=background,borderwidth=0)
+                label=tk.Label(brand,image=self._header_icon,bg=background,borderwidth=0)
                 label.pack(side='left',padx=(0,12))
                 self._header_backgrounds.append(label)
-            ttk.Label(header,text=APP_NAME,style='Title.TLabel').pack(side='left')
+            ttk.Label(brand,text=APP_NAME,style='Title.TLabel').pack(side='left')
         # The tagline is centred against the wordmark instead of being pushed
         # down by its own padding, so the brand band has one baseline.
-        ttk.Label(header,text=_('Lokal app · dina filer stannar på datorn'),style='Sub.TLabel').pack(side='left',padx=(18,0))
-        ttk.Button(header,text=_('Inställningar'),command=self.settings).pack(side='right')
-        company_bar=ttk.Frame(self,padding=(24,0,24,8));company_bar.pack(fill='x')
-        self.company_label=ttk.Label(company_bar,text=_('Aktivt företag: {name}',name=self.active_company_name()),style='BodyBold.TLabel',wraplength=480)
+        ttk.Label(brand,text=_('Lokal app · dina filer stannar på datorn'),style='Sub.TLabel',wraplength=240).pack(side='left',padx=(18,0))
+        ttk.Button(header_actions,text=_('Inställningar'),command=self.settings).pack(side='right')
+        company_host=ttk.Frame(self,padding=(space.page,0,space.page,space.section));company_host.pack(fill='x')
+        company_bar=ttk.Frame(company_host,padding=(space.gap,space.row),style='Card.TFrame');company_bar.pack(fill='x')
+        self.company_label=ttk.Label(company_bar,text=_('Aktivt företag: {name}',name=self.active_company_name()),style='CardHeading.TLabel',wraplength=480)
         self.company_label.pack(side='left',fill='x',expand=True)
+        self.company_label.bind('<Configure>',lambda e:self.company_label.configure(wraplength=max(120,e.width)))
         ttk.Button(company_bar,text=_('Företagsprofiler…'),command=self.company_profiles).pack(side='right')
         # A hairline under the brand band separates it from the work without
         # boxing the window in.
         ttk.Separator(self).pack(fill='x')
-        ttk.Button(header,text=_('Om {app_name}',app_name=APP_NAME),command=self.show_about).pack(side='right',padx=(0,8))
-        self.update_button=ttk.Button(header,text=self._update_button_idle_text(),command=lambda:self.check_for_updates(manual=True),style=self._update_button_style())
+        ttk.Button(header_actions,text=_('Om {app_name}',app_name=APP_NAME),command=self.show_about,style='Quiet.TButton').pack(side='right',padx=(0,8))
+        self.update_button=ttk.Button(header_actions,text=self._update_button_idle_text(),command=lambda:self.check_for_updates(manual=True),style=self._update_button_style())
         self.update_button.pack(side='right',padx=(0,8))
+        header_layout={'stacked':None}
+        def arrange_header(event):
+            available=max(1,event.width-space.page*2)
+            stacked=available<brand.winfo_reqwidth()+header_actions.winfo_reqwidth()+space.section
+            if stacked==header_layout['stacked']:return
+            header_layout['stacked']=stacked
+            header_actions.grid(row=1 if stacked else 0,column=0 if stacked else 1,columnspan=2 if stacked else 1,sticky='e',pady=(space.gap if stacked else 0,0))
+        header.bind('<Configure>',arrange_header)
         if self._update_install_running:self._set_update_install_busy(True)
         elif self._update_check_running:self._set_update_check_busy(True)
         def _bind_wrapping_action_bar(bar,buttons):
-            last_sig=[None]
-            def reflow(_event=None):
-                try:avail=int(bar.winfo_width())
-                except Exception:avail=0
-                if avail<=60:
-                    try:avail=max(640,int(self.winfo_width())-48)
-                    except Exception:avail=1200
-                gap=8
-                row_idx=0;col_idx=0;used=0;placements=[]
-                for btn in buttons:
-                    try:req=max(76,int(btn.winfo_reqwidth()))
-                    except Exception:req=128
-                    if col_idx>0 and used+req+gap>avail:
-                        row_idx+=1;col_idx=0;used=0
-                    placements.append((btn,row_idx,col_idx))
-                    used+=req+gap
-                    col_idx+=1
-                sig=tuple((r,c) for _b,r,c in placements)
-                if sig==last_sig[0]:return
-                last_sig[0]=sig
-                for btn,r,c in placements:
-                    btn.grid(row=r,column=c,sticky='w',padx=(0,gap),pady=(0,4))
-            reflow()
-            bar.bind('<Configure>',reflow,add='+')
+            return ResponsiveActions(bar,buttons,ttk.Frame,gap=space.gap,row_gap=space.row,horizontal_padding=space.page*2)
 
-        primary_actions=[('Skanna importmapp',self.scan_import_folder,'Accent.TButton'),('Öppna importmapp',self.open_import_folder,'TButton'),('Öppna exportmapp',self.open_export_folder,'TButton'),('Exportera reskontra',self.export_ledger,'TButton'),('Lägg till faktura-PDF',self.import_invoice,'TButton'),('Lägg till manuellt',self.add_invoice,'TButton'),('Skapa påminnelse',self.make_reminder,'TButton')]
-        secondary_actions=[('Redigera P1',self.edit_p1,'TButton'),('Redigera P2',self.edit_p2,'TButton'),('Markera som betald',self.mark_invoice_paid,'TButton'),('Ångra betalmarkering',self.undo_invoice_paid,'TButton'),('Ignorera / återaktivera',self.toggle_ignore,'TButton'),('Redigera vald',self.edit_invoice,'TButton'),('Visa samlad fellogg',self.open_log,'TButton'),('Kopiera dagens loggar + olösta fel',self.copy_all_logs,'TButton')]
-        for actions,padding in ((primary_actions,(24,7,24,5)),(secondary_actions,(24,0,24,14))):
+        primary_actions=[('Skanna importmapp',self.scan_import_folder,'Accent.TButton'),('Öppna importmapp',self.open_import_folder,'Quiet.TButton'),('Öppna exportmapp',self.open_export_folder,'Quiet.TButton'),('Exportera reskontra',self.export_ledger,'TButton'),('Lägg till faktura-PDF',self.import_invoice,'TButton'),('Lägg till manuellt',self.add_invoice,'TButton'),('Skapa påminnelse',self.make_reminder,'TButton')]
+        secondary_actions=[('Redigera P1',self.edit_p1,'TButton'),('Redigera P2',self.edit_p2,'TButton'),('Markera som betald',self.mark_invoice_paid,'TButton'),('Ångra betalmarkering',self.undo_invoice_paid,'TButton'),('Ignorera / återaktivera',self.toggle_ignore,'TButton'),('Redigera vald',self.edit_invoice,'TButton'),('Visa samlad fellogg',self.open_log,'Quiet.TButton'),('Kopiera dagens loggar + olösta fel',self.copy_all_logs,'Quiet.TButton')]
+        for actions,padding in ((primary_actions,(space.page,space.gap,space.page,space.gap)),(secondary_actions,(space.page,0,space.page,space.section))):
             bar=ttk.Frame(self,padding=padding);bar.pack(fill='x')
             bar_buttons=[ttk.Button(bar,text=_(key),command=cmd,style=style) for key,cmd,style in actions]
             _bind_wrapping_action_bar(bar,bar_buttons)
-        controls=ttk.Frame(self,padding=(22,0,22,8));controls.pack(fill='x')
+        controls=ttk.Frame(self,padding=(space.page,0,space.page,space.gap));controls.pack(fill='x')
         self.filter_options={'current':_('Aktuella'),'history':_('Historik / arkiverade / betalda'),'all':_('Alla'),'ignored':_('Ignorerade'),'debt_review':_('Kronofogden – granska')}
         self.view_tabs=ttk.Notebook(controls)
         self.filter_tabs={};self.filter_tab_ids={}
@@ -5160,7 +5169,7 @@ class ReminderApp(tk.Tk):
         # The search gets its own row: the tabs keep their width in a narrow
         # window, and the result count sits right beside the field that caused
         # it instead of disappearing under the buttons.
-        searchrow=ttk.Frame(self,padding=(22,0,22,4));searchrow.pack(fill='x')
+        searchrow=ttk.Frame(self,padding=(space.page,0,space.page,space.row));searchrow.pack(fill='x')
         self.search_status=ttk.Label(searchrow,text='',style='Sub.TLabel',justify='left',anchor='w')
         self.search_status.pack(side='left',fill='x',expand=True)
         ttk.Button(searchrow,text=_('Sökhjälp'),command=self.show_search_help).pack(side='right')
@@ -5175,7 +5184,7 @@ class ReminderApp(tk.Tk):
         search.bind('<Escape>',lambda event:self.clear_invoice_search())
         ttk.Label(searchrow,text=_('Sök:')).pack(side='right',padx=(10,6))
         self.invoice_search_var.trace_add('write',self.on_invoice_search)
-        wrap=ttk.Frame(self,padding=(22,8,22,12));wrap.pack(fill='both',expand=True)
+        wrap=ttk.Frame(self,padding=(space.page,space.gap,space.page,space.section));wrap.pack(fill='both',expand=True)
         cols=('invoice_no','customer','due_date','amount','remaining','p1_date','p2_send_date','email_status','stage','fee')
         self.tree=ttk.Treeview(wrap,columns=cols,show='headings',selectmode='browse')
         configure_invoice_row_colors(self.tree,getattr(self,'_high_contrast',False),getattr(self,'_theme','light'))
@@ -5191,7 +5200,11 @@ class ReminderApp(tk.Tk):
             anchor='e' if c in numeric_columns else 'w'
             self.tree.heading(c,text=labels[c],anchor=anchor,command=lambda column=c:self.sort_invoice_column(column))
             self.tree.column(c,width=self._px(widths[c]),anchor=anchor)
-        self.tree.pack(side='top',fill='both',expand=True); sb=ttk.Scrollbar(wrap,orient='vertical',command=self.tree.yview);sb.pack(side='right',fill='y');xsb=ttk.Scrollbar(wrap,orient='horizontal',command=self.tree.xview);xsb.pack(side='bottom',fill='x');self.tree.configure(yscrollcommand=sb.set,xscrollcommand=xsb.set)
+        wrap.columnconfigure(0,weight=1);wrap.rowconfigure(0,weight=1)
+        self.tree.grid(row=0,column=0,sticky='nsew')
+        sb=ttk.Scrollbar(wrap,orient='vertical',command=self.tree.yview);sb.grid(row=0,column=1,sticky='ns')
+        xsb=ttk.Scrollbar(wrap,orient='horizontal',command=self.tree.xview);xsb.grid(row=1,column=0,sticky='ew')
+        self.tree.configure(yscrollcommand=sb.set,xscrollcommand=xsb.set)
         self.tree.bind('<Configure>',self._on_invoice_tree_configure,add='+')
         self.tree.bind('<<TreeviewSelect>>',lambda e:self.show_detail())
         self.tree.bind('<Delete>',lambda e:self.delete_invoice())
@@ -5235,7 +5248,8 @@ class ReminderApp(tk.Tk):
         self.undo_label.pack(side='left',fill='x',expand=True)
         ttk.Button(self.undo_bar,text=_('Öppna papperskorgen'),command=self.show_trash).pack(side='right',padx=(7,0))
         ttk.Button(self.undo_bar,text=_('Ångra'),command=self.undo_last_delete,style='Accent.TButton').pack(side='right')
-        foot=ttk.Frame(self,padding=(22,0,22,12));foot.pack(fill='x')
+        foot=ttk.Frame(self,padding=(space.page,space.row,space.page,space.gap));foot.pack(side='bottom',fill='x',before=wrap)
+        self.detail.pack_configure(side='bottom',before=wrap)
         self._footer=foot
         # Two rows keep every word readable: the defaults summary never has to
         # fight the buttons for horizontal space, not even at the smallest
@@ -5253,13 +5267,12 @@ class ReminderApp(tk.Tk):
             except (tk.TclError,ValueError):report_fault()
         summary.bind('<Configure>',wrap_summary)
         row=ttk.Frame(foot);row.pack(fill='x',pady=(6,0))
-        ttk.Button(row,text=_('Ta bort vald'),command=self.delete_invoice,style='Danger.TButton').pack(side='left')
-        # Both ways out are visible here, so closing to the tray is a choice
-        # rather than something the user has to discover in a menu.
-        ttk.Button(row,text=_('Avsluta helt'),command=self.confirm_quit).pack(side='right')
-        ttk.Button(row,text=_('Dölj i systemfältet'),command=self.hide_to_tray).pack(side='right',padx=(0,7))
+        delete_button=ttk.Button(row,text=_('Ta bort vald'),command=self.delete_invoice,style='Danger.TButton')
+        hide_button=ttk.Button(row,text=_('Dölj i systemfältet'),command=self.hide_to_tray)
+        exit_button=ttk.Button(row,text=_('Avsluta helt'),command=self.confirm_quit)
+        ResponsiveActions(row,(delete_button,hide_button,exit_button),ttk.Frame,gap=space.gap,row_gap=space.row,align='right')
         self._footer_summary=summary
-        ttk.Label(self,text=_('{copyright} · Skapare: {author}',copyright=APP_COPYRIGHT,author=APP_AUTHOR),padding=(24,0,24,9),style='Sub.TLabel').pack(fill='x')
+        ttk.Label(self,text=_('{copyright} · Skapare: {author}',copyright=APP_COPYRIGHT,author=APP_AUTHOR),padding=(space.page,0,space.page,space.row),style='Sub.TLabel').pack(side='bottom',fill='x',before=foot)
         self._finalize_window_actions(self,main_window=True)
 
     def export_records(self,visible):
@@ -7219,10 +7232,13 @@ class ReminderApp(tk.Tk):
         if row is None and not enrich_original:
             vals,learned_suggestions=learned_invoice_defaults(vals)
         reviewed_var=tk.BooleanVar(value=bool(row['reviewed']) if row else not bool(source))
-        entries={};form=self._dialog_form(w,padding=18)
+        space=ReminderApp._layout_spacing(self,w)
+        footer=ttk.Frame(w,padding=(space.page,space.gap));footer.pack(side='bottom',fill='x')
+        entries={};form=self._dialog_form(w,padding=space.page)
         for i,(lab,k) in enumerate(fields):
             field_row=i if i==0 else i+1
-            ttk.Label(form,text=_(lab)).grid(row=field_row,column=0,sticky='w',pady=5,padx=(0,12));e=ttk.Entry(form,width=43);e.grid(row=field_row,column=1,pady=5);e.insert(0,str(vals.get(k,'') or ''));entries[k]=e
+            field_gap=(space.section if k in ('invoice_no','amount','email') else space.row,space.row)
+            ttk.Label(form,text=_(lab)).grid(row=field_row,column=0,sticky='w',pady=field_gap,padx=(0,space.section));e=ttk.Entry(form,width=43);e.grid(row=field_row,column=1,pady=field_gap);e.insert(0,str(vals.get(k,'') or ''));entries[k]=e
             if enrich_original and k in ORIGINAL_INVOICE_PROTECTED_FIELDS:e.configure(state='readonly')
         type_row=1
         if row is None:
@@ -7390,7 +7406,9 @@ class ReminderApp(tk.Tk):
             logger.info('Invoice saved/edited: source_type=%s fields=customer,invoice_no,due_date,amount,currency,paid,email,note',Path(vals['source']).suffix.lower() if vals['source'] else 'manual')
             saved=True
             w.destroy();self.refresh()
-        ttk.Button(form,text=_('Spara'),command=save,style='Accent.TButton').grid(row=review_row+1,column=1,sticky='e',pady=(12,0))
+        save_button=ttk.Button(footer,text=_('Spara'),command=save,style='Accent.TButton')
+        cancel_button=ttk.Button(footer,text=_('Avbryt'),command=w.destroy)
+        ResponsiveActions(footer,(save_button,cancel_button),ttk.Frame,gap=space.gap,row_gap=space.row,horizontal_padding=space.page*2,align='right')
         prep=getattr(self,'_prepare_modal_toplevel',None)
         if callable(prep):prep(w)
         else:w.grab_set()
@@ -8459,9 +8477,10 @@ class ReminderApp(tk.Tk):
         sections; scrolling is only used for what genuinely cannot fit.
         """
         w=self._new_toplevel(_('Inställningar'));w.grab_set();w.resizable(True,True)
-        footer=ttk.Frame(w,padding=(16,10));footer.pack(side='bottom',fill='x')
+        space=ReminderApp._layout_spacing(self,w)
+        footer=ttk.Frame(w,padding=(space.page,space.gap));footer.pack(side='bottom',fill='x')
         ttk.Separator(w,orient='horizontal').pack(side='bottom',fill='x')
-        surface=ScrollableForm(w,tk,ttk,padding=16)
+        surface=ScrollableForm(w,tk,ttk,padding=space.page)
         form=surface.form
         grid=ResponsiveGrid(form)
         available_width=dialog_available_width(w)
@@ -8621,7 +8640,7 @@ class ReminderApp(tk.Tk):
                 current=0
             if current<=1:current=available_width
             if area_height:
-                grid.compact=area_height<640
+                grid.compact=space.compact
             grid.apply(current)
         def schedule_reflow(event=None):
             source=getattr(event,'widget',None)
@@ -8682,8 +8701,9 @@ class ReminderApp(tk.Tk):
             w.destroy()
             if language_changed:self.rebuild_ui()
             else:self.refresh()
-        ttk.Button(footer,text=_('Stäng'),command=w.destroy).pack(side='right')
-        ttk.Button(footer,text=_('Spara inställningar'),command=save,style='Accent.TButton').pack(side='right',padx=(0,8))
+        save_button=ttk.Button(footer,text=_('Spara inställningar'),command=save,style='Accent.TButton')
+        close_button=ttk.Button(footer,text=_('Stäng'),command=w.destroy)
+        ResponsiveActions(footer,(save_button,close_button),ttk.Frame,gap=space.gap,row_gap=space.row,horizontal_padding=space.page*2,align='right')
 
 def _tk_version():
     """Return the Tk patch level for the startup record without opening a window."""

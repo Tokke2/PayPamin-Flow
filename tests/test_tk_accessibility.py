@@ -389,6 +389,107 @@ class RealTkAccessibilityTests(unittest.TestCase):
                 for handler in app.logger.handlers[:]:
                     app.logger.removeHandler(handler); handler.close()
 
+    def test_wrapping_action_rows_fit_without_cross_row_column_inflation(self):
+        AccessibleStyle(ttk.Style(self.root),tkfont).apply(1.0)
+        from accessibility import ResponsiveActions
+        dialog = self.track(tk.Toplevel(self.root))
+        dialog.geometry('480x300+10+10')
+        bar = ttk.Frame(dialog); bar.pack(fill='x', padx=12, pady=12)
+        texts = ('Copy today’s logs and unresolved errors', 'Close', 'Save', 'Switch to selected company')
+        buttons = [ttk.Button(bar,text=text) for text in texts]
+        controller = ResponsiveActions(bar,buttons,ttk.Frame,gap=10,row_gap=8)
+        dialog.update()
+        for width in (480, 720, 480):
+            dialog.geometry(f'{width}x300+10+10'); dialog.update()
+            for button in buttons:
+                self.assertGreater(button.winfo_height(), 1)
+                self.assertGreaterEqual(button.winfo_rootx(), bar.winfo_rootx())
+                self.assertLessEqual(button.winfo_rootx()+button.winfo_width(), bar.winfo_rootx()+bar.winfo_width()+1)
+            self.assertFalse(controller.reflow())
+
+    def test_invoice_editor_keeps_save_cancel_visible_below_scroll_area(self):
+        AccessibleStyle(ttk.Style(self.root),tkfont).apply(1.0)
+        import tempfile
+        from pathlib import Path
+        from types import MethodType, SimpleNamespace
+        from unittest.mock import Mock
+        from test_database import load_headless_app
+        observed=[]
+        with tempfile.TemporaryDirectory() as folder:
+            app=load_headless_app(Path(folder));app.tk=tk;app.ttk=ttk;app.tkfont=tkfont
+            app.init_db();app.set_language('sv')
+            def new_window(title):
+                window=self.track(tk.Toplevel(self.root));window.geometry('640x430+10+10')
+                def inspect_and_cancel():
+                    try:
+                        def descendants(widget):
+                            for child in widget.winfo_children():
+                                yield child
+                                yield from descendants(child)
+                        buttons=[w for w in descendants(window) if isinstance(w,ttk.Button)]
+                        save=next(w for w in buttons if w.cget('text')=='Spara')
+                        cancel=next(w for w in buttons if w.cget('text')=='Avbryt')
+                        surface=window._accessibility_scrollable_form
+                        observed.append(save.master.master is window)
+                        observed.append(surface.canvas.yview()[1]<1.0)
+                        observed.append(save.winfo_rooty()+save.winfo_height()<=window.winfo_rooty()+window.winfo_height())
+                        cancel.invoke()
+                    finally:
+                        if window.winfo_exists():window.destroy()
+                window.after(250,inspect_and_cancel)
+                return window
+            owner=SimpleNamespace(_new_toplevel=new_window,refresh=Mock())
+            owner._dialog_form=MethodType(app.ReminderApp._dialog_form,owner)
+            try:
+                result=app.ReminderApp.invoice_dialog(owner,'Ny faktura')
+                self.assertFalse(result)
+                self.assertEqual(observed,[True,True,True])
+                with app.connect() as db:self.assertEqual(db.execute('SELECT count(*) FROM invoices').fetchone()[0],0)
+            finally:
+                for handler in app.logger.handlers[:]:app.logger.removeHandler(handler);handler.close()
+
+    def test_main_layout_reserves_footer_and_real_ledger_scrollbars(self):
+        AccessibleStyle(ttk.Style(self.root),tkfont).apply(1.0)
+        import ast
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import Mock,patch
+        from test_database import load_headless_app
+        with tempfile.TemporaryDirectory() as folder:
+            app=load_headless_app(Path(folder));app.tk=tk;app.ttk=ttk;app.tkfont=tkfont
+            app.init_db();app.set_language('sv')
+            window=self.track(tk.Toplevel(self.root))
+            source=Path(__file__).resolve().parents[1]/'paypamin_flow.py'
+            tree=ast.parse(source.read_text(encoding='utf-8'))
+            build=next(n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name=='build')
+            for node in ast.walk(build):
+                if isinstance(node,ast.Attribute) and isinstance(node.value,ast.Name) and node.value.id=='self' and not hasattr(window,node.attr):
+                    setattr(window,node.attr,Mock())
+            window._brand_logo=None;window._header_icon=None
+            window._update_install_running=False;window._update_check_running=False
+            window.dpi_scale=1.0;window.ui_font_scale=1.0
+            window._high_contrast=False;window._theme='light'
+            window.current_filter_key='current';window.invoice_sort_column='due_date';window.invoice_sort_reverse=False
+            window._px=lambda n:n
+            window.active_company_name=lambda:'Example Company'
+            window._update_button_idle_text=lambda:'Uppdatera appen'
+            window._update_button_style=lambda:'TButton'
+            window._defaults_summary_text=lambda:'Default reminder terms'
+            try:
+                with patch.object(app,'monitor_work_area',return_value=(0,0,1000,740)):
+                    app.ReminderApp.build(window)
+                for width,height in ((1100,800),(940,700)):
+                    window.geometry(f'{width}x{height}+10+10');window.update()
+                    self.assertGreater(window.tree.winfo_height(),80)
+                    self.assertEqual(window.tree.winfo_manager(),'grid')
+                    bars=[w for w in window.tree.master.winfo_children() if isinstance(w,ttk.Scrollbar)]
+                    self.assertEqual(len(bars),2)
+                    self.assertTrue(all(w.winfo_ismapped() for w in bars))
+                    self.assertLessEqual(window._footer.winfo_rooty()+window._footer.winfo_height(),window.winfo_rooty()+window.winfo_height())
+            finally:
+                window.destroy()
+                for handler in app.logger.handlers[:]:app.logger.removeHandler(handler);handler.close()
+
     def test_real_work_area_is_a_usable_rectangle_inside_the_screen(self):
         screen_width, screen_height = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
         left, top, width, height = monitor_work_area(self.root)

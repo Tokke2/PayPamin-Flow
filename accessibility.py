@@ -8,6 +8,7 @@ these helpers make every action reachable and visible from the keyboard.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 import os
 import subprocess
 import sys
@@ -496,6 +497,8 @@ class AccessibleStyle:
             foreground=[("disabled", palette["muted_text"])],
         )
         configure("TFrame", background=palette["background"])
+        configure("TLabelframe", background=palette["background"], bordercolor=palette["border"], relief="solid", borderwidth=1)
+        configure("TLabelframe.Label", background=palette["background"], foreground=palette["title_text"], font=font(11, "bold"))
         configure("TLabel", background=palette["background"], foreground=palette["text"], font=font(10))
         configure("Title.TLabel", background=palette["background"], foreground=palette["title_text"], font=font(21, "bold"))
         configure("Heading.TLabel", background=palette["background"], foreground=palette["title_text"], font=font(12, "bold"))
@@ -955,6 +958,95 @@ def fit_window_to_screen(window, margin=24, min_width=360, min_height=240):
         return None
 
 
+@dataclass(frozen=True)
+class LayoutSpacing:
+    page: int
+    section: int
+    gap: int
+    row: int
+    compact: bool
+
+
+def layout_spacing(width, height, scale=1.0):
+    """Use whitespace where it fits, not at the expense of small-screen content.
+
+    Width/height are work-area pixels; returned metrics are pixels too. Text
+    zoom belongs in scale, so larger text selects compact spacing sooner.
+    """
+    scale = max(0.5, min(4.0, float(scale)))
+    compact = width / scale < 1100 or height / scale < 850
+    values = (16, 10, 6, 4) if compact else (24, 20, 10, 8)
+    return LayoutSpacing(*(max(1, round(value * scale)) for value in values), compact)
+
+
+def action_rows(widths, available_width, gap=8):
+    """Partition controls without the cross-row column-width trap of one grid."""
+    rows = []; row = []; used = 0
+    for index, width in enumerate(widths):
+        width = max(1, int(width))
+        if row and used + gap + width > max(1, available_width):
+            rows.append(tuple(row)); row = []; used = 0
+        used += (gap if row else 0) + width
+        row.append(index)
+    if row:
+        rows.append(tuple(row))
+    return tuple(rows)
+
+
+class ResponsiveActions:
+    """Wrap existing buttons into independent rows; callbacks/focus stay intact.
+
+    Each row has its own geometry container: a long control on row one cannot
+    enlarge the columns of row two. Configure events with unchanged requests
+    do no geometry work. No polling or delayed callbacks are retained.
+    """
+    def __init__(self, frame, buttons, frame_factory, gap=8, row_gap=6,
+                 horizontal_padding=0, align='left'):
+        self.frame = frame
+        self.buttons = tuple(buttons)
+        self.factory = frame_factory
+        self.gap = gap; self.row_gap = row_gap
+        self.horizontal_padding = horizontal_padding
+        self.align = align
+        self.hosts = []; self.signature = None
+        frame.grid_columnconfigure(0, weight=1)
+        frame.bind('<Configure>', self.reflow, add='+')
+        for button in self.buttons:
+            button.bind('<Configure>', self.reflow, add='+')
+        # Keep the controller alive with the frame, without an app-wide cache.
+        frame._responsive_actions = self
+        self.reflow()
+
+    def reflow(self, event=None):
+        try:
+            width = int(event.width if event is not None and getattr(event,'widget',self.frame) is self.frame else self.frame.winfo_width())
+            if width <= 1:
+                width = 760
+            widths = tuple(button.winfo_reqwidth() for button in self.buttons)
+            heights = tuple(button.winfo_reqheight() for button in self.buttons)
+            rows = action_rows(widths, width - self.horizontal_padding, self.gap)
+            signature = (rows, widths, heights)
+            if signature == self.signature:
+                return False
+            for row_index, indexes in enumerate(rows):
+                if row_index == len(self.hosts):
+                    self.hosts.append(self.factory(self.frame))
+                host = self.hosts[row_index]
+                host.grid(row=row_index, column=0, sticky='ew', pady=(0, self.row_gap if row_index < len(rows)-1 else 0))
+                if self.align == 'right':
+                    host.grid_columnconfigure(0, weight=1)
+                for column, index in enumerate(indexes):
+                    self.buttons[index].grid(in_=host, row=0, column=column + (self.align=='right'),
+                                             sticky='w', padx=(0, self.gap if column < len(indexes)-1 else 0))
+            for host in self.hosts[len(rows):]:
+                host.grid_remove()
+            self.signature = signature
+            return True
+        except Exception:
+            report_fault()
+            return False
+
+
 class ResponsiveGrid:
     """Reflow a dialog form into as many columns as actually fit.
 
@@ -965,10 +1057,10 @@ class ResponsiveGrid:
     the form never needs horizontal scrolling.
     """
 
-    HEADING_GAP = 14
+    HEADING_GAP = 24
     MIN_LABEL_WRAP = 120
 
-    def __init__(self, form, min_cell_width=250, max_columns=3, gap=18):
+    def __init__(self, form, min_cell_width=250, max_columns=3, gap=24):
         self.form = form
         self.min_cell_width = max(120, int(min_cell_width))
         self.max_columns = max(1, int(max_columns))
@@ -977,6 +1069,7 @@ class ResponsiveGrid:
         self.columns = 0
         self.width = 0
         self.compact = False
+        self._applied_compact = None
 
     def add_heading(self, widget, pady=None):
         self.items.append({"kind": "heading", "widget": widget, "pady": pady})
@@ -990,7 +1083,7 @@ class ResponsiveGrid:
         self.items.append({"kind": "hint", "widget": widget, "pady": pady})
         return widget
 
-    def add_cell(self, widget, label=None, entry=None, pady=(2, 8)):
+    def add_cell(self, widget, label=None, entry=None, pady=(4, 12)):
         self.items.append({
             "kind": "cell", "widget": widget, "label": label,
             "entry": entry, "pady": pady,
@@ -1011,7 +1104,7 @@ class ResponsiveGrid:
     def _pady(self, item, row):
         pady = item["pady"]
         if pady is None:
-            pady = (0 if row == 0 else self.HEADING_GAP, 6)
+            pady = (0 if row == 0 else (14 if self.compact else self.HEADING_GAP), 8)
         pady = (int(pady[0]), int(pady[1]))
         if self.compact and item["kind"] in ("cell", "full", "hint"):
             pady = (max(0, pady[0] // 2), max(1, pady[1] // 2))
@@ -1029,10 +1122,11 @@ class ResponsiveGrid:
         except Exception:
             width = 0
         columns = self.columns_for(width, self.min_cell_width, self.max_columns)
-        if columns == self.columns and width == self.width:
+        if columns == self.columns and width == self.width and self.compact == self._applied_compact:
             return False
         self.columns = columns
         self.width = width
+        self._applied_compact = self.compact
         for column in range(self.max_columns):
             try:
                 self.form.grid_columnconfigure(

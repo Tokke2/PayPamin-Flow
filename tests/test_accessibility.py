@@ -217,6 +217,16 @@ class ResponsiveGridTests(unittest.TestCase):
         self.assertEqual({cell.last_grid["column"] for cell, _label, _entry in cells}, {0})
         self.assertEqual(grid.columns, 1)
 
+    def test_density_change_at_same_width_reflows_without_replacing_fields(self):
+        grid, _form, heading, cells, _hints, _checks = self.build(1000)
+        before = [id(cell) for cell, _label, _entry in cells]
+        roomy = cells[0][0].last_grid['pady']
+        grid.compact = True
+        self.assertTrue(grid.apply(1000))
+        self.assertLess(sum(cells[0][0].last_grid['pady']), sum(roomy))
+        self.assertEqual([id(cell) for cell, _label, _entry in cells], before)
+        self.assertFalse(grid.apply(1000))
+
     def test_compact_mode_halves_spacing_without_hiding_anything(self):
         grid, _form, _heading, cells, _hints, _checks = self.build(1000)
         roomy = cells[0][0].last_grid["pady"]

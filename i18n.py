@@ -14,6 +14,8 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Välj företag": "Choose company",
+    "Företagets importmapp": "Company import folder",
     "Ange ett företagsnamn.": "Enter a company name.",
     "Företagsnamnet måste innehålla 1–100 synliga tecken.": "The company name must contain 1–100 printable characters.",
     "Företagsregistret får inte vara en symbolisk länk.": "The company registry must not be a symbolic link.",

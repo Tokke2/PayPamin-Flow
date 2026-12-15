@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.33
+
+- Apply a more spacious shared layout rhythm, with compact margins for smaller work areas and enlarged text. Separate the active-company band from utility actions and wrap the main header instead of crowding the wordmark.
+- Reflow toolbars and pinned dialog actions into independent rows; keep callbacks and keyboard access intact. Group company selection and import-folder details, and keep Switch/Close and invoice Save/Cancel outside the scroll area.
+- Increase settings section spacing, retain compact reflow, and reserve main-footer space and both ledger scrollbars. Financial data, company isolation and import rules are unchanged.
+
 ## 0.7.32
 
 - Add local company profiles with separate databases, settings, contacts, reminders/history, learning, journals/backups and import/export/SVG folders. Existing data stays in the first company without copying or relocation.

@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Företagsprofiler med egen reskontra, inställningar och importmapp. Befintliga data ligger kvar i första företaget.
+Luftigare layout, tydligare företagsval och knapprader som anpassas till fönstrets bredd. Viktiga dialogknappar ligger kvar utanför rullningen.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.
