@@ -435,6 +435,15 @@ class AccessibilityTests(unittest.TestCase):
         dialog_order = accessibility.prepare_focus_tree(dialog)
         self.assertEqual(dialog_order, [dialog_button])
 
+    def test_more_actions_menu_is_part_of_the_visual_keyboard_focus_ring(self):
+        button=FakeWidget('TButton',x=0,y=0)
+        menu=FakeWidget('TMenubutton',x=100,y=0)
+        root=FakeWidget('Tk',children=[button,menu])
+        order=accessibility.prepare_focus_tree(root)
+        self.assertEqual(order,[button,menu])
+        self.assertEqual(menu.options['takefocus'],1)
+        self.assertIn('<Tab>',menu.bindings)
+
     def test_focus_skips_disabled_and_unmapped_controls(self):
         root = FakeWidget("Tk")
         first = FakeWidget("TButton", x=0, y=0)

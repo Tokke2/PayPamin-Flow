@@ -141,7 +141,7 @@ NAMED_FONTS = (
 )
 
 FOCUSABLE_CLASSES = frozenset({
-    "Button", "TButton", "Entry", "TEntry", "Combobox", "TCombobox",
+    "Button", "TButton", "TMenubutton", "Entry", "TEntry", "Combobox", "TCombobox",
     "Checkbutton", "TCheckbutton", "Radiobutton", "TRadiobutton",
     "Spinbox", "TSpinbox", "Listbox", "Treeview", "Text", "Canvas",
     "Scale", "TScale", "Notebook", "TNotebook",
@@ -618,7 +618,7 @@ class AccessibleStyle:
             "darkcolor": [("focus", palette["focus"])],
         }
         for name in (
-            "TButton", "Accent.TButton", "Quiet.TButton", "Danger.TButton",
+            "TButton", "TMenubutton", "Accent.TButton", "Quiet.TButton", "Danger.TButton",
             "TEntry", "TCombobox", "TSpinbox", "TCheckbutton", "TRadiobutton", "Treeview",
         ):
             self.style.map(name, **focus_map)
