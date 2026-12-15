@@ -4078,10 +4078,7 @@ class ReminderApp(tk.Tk):
         )
         intro.pack(anchor='w',fill='x',pady=(12,0));self._wrap_to_width(intro,minimum=320)
         body=ttk.Frame(form,padding=(24,0,24,0));body.pack(fill='x')
-        body.columnconfigure(0,weight=3)
-        body.columnconfigure(1,weight=2)
-        body.rowconfigure(0,weight=1)
-        left=ttk.Frame(body);left.grid(row=0,column=0,sticky='nsew')
+        left=ttk.Frame(body);left.pack(side='left',fill='both',expand=True)
         right=ttk.Frame(body);right.pack(side='left',anchor='n',padx=(16,0))
 
         # The amount decides the Swish code and the PayPal link, which is why it
@@ -6213,7 +6210,10 @@ class ReminderApp(tk.Tk):
         if required_customer:
             ttk.Label(win,text=_('Kundnamnet kunde inte läsas från originalfakturan. Markera Kundnamn i PDF:en och spara mallen för kommande fakturor. Reskontrans namn används inte som ersättning.'),wraplength=preview_w-32,style='BodyBold.TLabel').pack(fill='x',padx=12,pady=4)
         body=ttk.Frame(win,padding=(10,0,10,6));body.pack(fill='both',expand=True)
-        left=ttk.Frame(body);left.pack(side='left',fill='both',expand=True)
+        body.columnconfigure(0,weight=3)
+        body.columnconfigure(1,weight=2)
+        body.rowconfigure(0,weight=1)
+        left=ttk.Frame(body);left.grid(row=0,column=0,sticky='nsew')
         nav=ttk.Frame(left);nav.pack(fill='x')
         page_var=tk.StringVar(value=_('Sida 1'))
         zoom_var=tk.StringVar(value='100 %')

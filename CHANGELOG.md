@@ -2,6 +2,8 @@
 
 ## 0.7.28
 
+- Fix the mixed pack/grid geometry managers in the PDF-preview body that caused the empty dialog. Restore the donation dialog’s matching pack layout, which was affected by the same earlier edit. Add a complete real-Tk PDF construction/render test.
+
 - Guard the entire PDF-preview construction, not just final rendering: construction errors close partial windows/documents, stop import and display the logged error rather than leaving an empty dialog.
 - Verify the updated child is alive before accepting its PID/token handshake. Retain rollback backups until parent confirmation, and retain recovery files if rollback fails.
 - Publish Linux/macOS login entries atomically and verify their content before replacement. Read back Windows shortcut target, arguments and working directory before publishing. Existing runtime and local data are unchanged.
