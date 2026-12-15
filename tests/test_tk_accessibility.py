@@ -293,6 +293,61 @@ class RealTkAccessibilityTests(unittest.TestCase):
                 for handler in app.logger.handlers[:]:
                     app.logger.removeHandler(handler);handler.close()
 
+    def test_generic_logo_saves_from_real_dialog_with_supplier_field_left_blank(self):
+        import tempfile
+        from pathlib import Path
+        from types import MethodType, SimpleNamespace
+        from unittest.mock import Mock, patch
+        import fitz
+        from test_database import load_headless_app
+        observed = []
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            app = load_headless_app(root)
+            app.tk = tk; app.ttk = ttk; app.tkfont = tkfont
+            app.DB_PATH = root / 'preview.sqlite3'
+            app.SVG_DIR = root / 'svg'; app.SVG_DIR.mkdir(exist_ok=True)
+            app.init_db(); app.set_language('sv')
+            (app.SVG_DIR / 'logo.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding='utf-8')
+            pdf = root / 'invoice.pdf'
+            with fitz.open() as document:
+                document.new_page().insert_text((60, 90), 'Test Invoice')
+                document.save(pdf)
+            def new_window(title):
+                window = self.track(tk.Toplevel(self.root)); window.title(title)
+                def choose_and_save():
+                    def descendants(widget):
+                        for child in widget.winfo_children():
+                            yield child
+                            yield from descendants(child)
+                    try:
+                        widgets = list(descendants(window))
+                        logo = next(w for w in widgets if isinstance(w, ttk.Combobox) and 'logo.svg' in tuple(w.cget('values')))
+                        template = next(w for w in widgets if isinstance(w, ttk.Combobox) and w is not logo)
+                        logo.set('logo.svg'); logo.event_generate('<<ComboboxSelected>>')
+                        observed.append(template.get())
+                        next(w for w in widgets if isinstance(w, ttk.Button) and w.cget('text') == 'Spara mall och fortsätt').invoke()
+                    finally:
+                        if window.winfo_exists():
+                            window.destroy()
+                window.after(250, choose_and_save)
+                return window
+            owner = SimpleNamespace(_new_toplevel=new_window, _px=lambda n:n, dismiss_row_context_menu=Mock())
+            owner.close_invoice_preview = MethodType(app.ReminderApp.close_invoice_preview, owner)
+            try:
+                with patch.object(app, 'monitor_work_area', return_value=(0, 0, 1000, 700)), patch.object(app, 'refresh_json_journal'), patch.object(app.messagebox, 'showerror', create=True) as error:
+                    result = app.ReminderApp.preview_invoice(owner, str(pdf), dict(invoice_no='TEST-1', customer='Test Customer'))
+                self.assertEqual(observed, [''])
+                error.assert_not_called()
+                self.assertEqual(result['logo_file'], 'logo.svg')
+                self.assertEqual(result['template_vendor'], '@svg:logo.svg')
+                with app.connect() as db:
+                    row = db.execute('SELECT vendor,logo_file FROM vendor_logos').fetchone()
+                    self.assertEqual(tuple(row), ('@svg:logo.svg', 'logo.svg'))
+            finally:
+                for handler in app.logger.handlers[:]:
+                    app.logger.removeHandler(handler); handler.close()
+
     def test_real_work_area_is_a_usable_rectangle_inside_the_screen(self):
         screen_width, screen_height = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
         left, top, width, height = monitor_work_area(self.root)

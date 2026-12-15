@@ -6193,7 +6193,7 @@ class ReminderApp(tk.Tk):
         summary_label.pack(fill='x',padx=12,pady=(0,4))
         summary_label.bind('<Configure>',lambda event:summary_label.configure(wraplength=max(200,event.width)))
         top=ttk.Frame(win,padding=(12,8));top.pack(fill='x')
-        ttk.Label(top,text=_('Leverantör / mallnamn:')).pack(side='left')
+        ttk.Label(top,text=_('Sparad mall (valfritt):')).pack(side='left')
         vendor_var=tk.StringVar(value=original_vendor)
         vendor_combo=ttk.Combobox(top,textvariable=vendor_var,width=32,values=sorted((profile['vendor'] for profile in supplier_profiles),key=str.casefold))
         vendor_combo.pack(side='left',padx=7)
@@ -6259,7 +6259,7 @@ class ReminderApp(tk.Tk):
         ttk.Label(right,text=_('Leverantörens logotyp (manuellt val tillåtet)'),style='BodyBold.TLabel').pack(anchor='w',pady=(3,0))
         logo_combo=ttk.Combobox(right,textvariable=preview_logo_var,state='readonly',values=logo_choices,width=27)
         logo_combo.pack(fill='x',pady=(2,2))
-        ttk.Label(right,text=_('Logotypen kopplas till vald leverantör/mall ovan.'),wraplength=right_wrap_w,style='Sub.TLabel').pack(anchor='w',pady=(0,2))
+        ttk.Label(right,text=_('Välj logotypen direkt. Fältet för sparad mall kan lämnas tomt.'),wraplength=right_wrap_w,style='Sub.TLabel').pack(anchor='w',pady=(0,2))
         ttk.Button(right,text=_('Matcha leverantörsnamn / logotyp'),command=lambda:match_visual_supplier()).pack(fill='x',pady=(0,6))
         def load_selected_profile(event=None):
             profile=supplier_profile(vendor_var.get())
@@ -6447,11 +6447,7 @@ class ReminderApp(tk.Tk):
                 return
             selected_logo=preview_logo_var.get()
             save_logo=selected_logo not in (_('(Välj logotyp för mallen)'),'')
-            try:mall=validate_supplier_logo_link(vendor_var.get(),selected_logo,logo_files)
-            except ValueError:
-                logger.warning('Supplier logo link blocked because no supplier was selected: logo=%s',selected_logo)
-                messagebox.showerror(_('Leverantör saknas'),_('Välj vilken leverantör logotypen tillhör innan den kopplas.'),parent=win)
-                return
+            mall=validate_supplier_logo_link(vendor_var.get(),selected_logo,logo_files)
             guess['template_vendor']=mall
             if mall:record_supplier_learning(mall,preview_text)
             if save_logo:
@@ -6459,7 +6455,7 @@ class ReminderApp(tk.Tk):
                 guess['logo_file']=selected_logo if selected_logo in logo_files else ''
             raw_org=org_var.get().strip();raw_bg=bg_var.get().strip()
             if save and (pending or save_logo or raw_org or raw_bg or initial_org or initial_bg or mall!=original_vendor):
-                if not mall:messagebox.showerror(_('Mallnamn saknas'),_('Ange leverantör eller mallnamn.'),parent=win);return
+                if not mall:messagebox.showerror(_('Välj logotyp eller sparad mall'),_('Välj en logotyp för att spara fältpositionerna. Du behöver inte ange något leverantörsnamn. Du kan också välja en befintlig mall eller fortsätta utan att spara mall.'),parent=win);return
                 try:org_number=normalize_org_number(raw_org)
                 except ValueError:
                     messagebox.showerror(_('Ogiltigt organisationsnummer'),_('Ange organisationsnumret med 10 siffror, till exempel 556123-4567.'),parent=win);return

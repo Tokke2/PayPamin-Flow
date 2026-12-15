@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.31
+
+- A manually selected logo is enough to link the original and save field positions with a completely blank supplier/template field, even for generic SVG filenames or shared logos. Use a separate logo-template key instead of guessing a supplier or overwriting shared supplier templates.
+- Label the saved-template selector as optional and clarify that no supplier name is required. Keep original-customer review, identifier conflict checks and existing invoice history unchanged.
+
 ## 0.7.30
 
 - An explicitly selected SVG can suggest the missing supplier/template name without OCR or image similarity. Preserve typed names and stored links; require input for generic filenames or conflicting suppliers. Do not reuse numeric legacy template names as supplier identities.

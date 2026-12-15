@@ -178,12 +178,17 @@ def parse_supplier_identifier(field, text) -> str:
 
 
 def validate_supplier_logo_link(vendor, selected_logo, logo_files) -> str:
-    """Require an explicit supplier before an existing logo is linked."""
+    """Resolve a template key without requiring a typed supplier identity.
 
+    A manually chosen local SVG is sufficient. Keep its fallback key separate
+    from supplier names, including generic basenames such as ``logo.svg``.
+    This does not assert an automatic PDF match or choose between suppliers
+    that already share the SVG.
+    """
     supplier = str(vendor or "").strip()
     selected = str(selected_logo or "")
-    if selected in set(logo_files) and not supplier:
-        raise ValueError("A supplier is required when linking a logo")
+    if not supplier and selected in set(logo_files):
+        return f"@svg:{selected.casefold()}"
     return supplier
 
 

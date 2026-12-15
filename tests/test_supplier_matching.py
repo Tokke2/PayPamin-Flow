@@ -130,10 +130,10 @@ class SupplierProfileMatchingTests(unittest.TestCase):
         self.assertEqual(match.vendor, "Annat namn AB")
         self.assertEqual(match.method, "logo")
 
-    def test_linking_an_existing_logo_requires_an_explicit_supplier(self):
+    def test_linking_an_existing_logo_does_not_require_a_supplier(self):
         for vendor in ("", "   "):
-            with self.subTest(vendor=vendor), self.assertRaises(ValueError):
-                validate_supplier_logo_link(vendor, "nordic.svg", ["nordic.svg"])
+            with self.subTest(vendor=vendor):
+                self.assertEqual(validate_supplier_logo_link(vendor, "nordic.svg", ["nordic.svg"]), "@svg:nordic.svg")
         self.assertEqual(
             validate_supplier_logo_link("  Nordic AB  ", "nordic.svg", ["nordic.svg"]),
             "Nordic AB",

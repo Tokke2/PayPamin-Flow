@@ -81,7 +81,7 @@ class CustomerLearningTests(unittest.TestCase):
             self.app.ReminderApp.scan_import_folder(owner, automatic=True, paths=[path])
         return info
 
-    def save_template(self, customer='Exempel, Kund', pending=True, vendor='Exempelleverantor', logo='', profiles=()):
+    def save_template(self, customer='Exempel, Kund', pending=True, vendor='Exempelleverantor', logo='', profiles=(), suggest=True, save=True):
         """Run the real preview save callback against the real temporary database."""
         source = Path(__file__).resolve().parents[1] / 'paypamin_flow.py'
         tree = ast.parse(source.read_text(encoding='utf-8'))
@@ -104,9 +104,9 @@ class CustomerLearningTests(unittest.TestCase):
         exec(compile(ast.Module(body=[callback], type_ignores=[]), 'customer_preview_save', 'exec'), env)
         suggestion = next(node for node in preview.body if isinstance(node, ast.FunctionDef) and node.name == 'suggest_selected_logo')
         exec(compile(ast.Module(body=[suggestion], type_ignores=[]), 'customer_logo_select', 'exec'), env)
-        if logo:
+        if logo and suggest:
             env['suggest_selected_logo']()
-        env['save_and_finish'](True)
+        env['save_and_finish'](save)
         return env
 
     def test_manual_svg_selection_shows_name_before_saving_without_visual_matching(self):
@@ -126,13 +126,43 @@ class CustomerLearningTests(unittest.TestCase):
         env['load_selected_profile'].assert_not_called()
         env['close_preview'].assert_called_once()
 
-    def test_ambiguous_logo_requires_name_and_does_not_save(self):
+    def test_shared_logo_with_no_name_saves_separate_template_without_changing_suppliers(self):
         profiles = [{'vendor': name, 'logo_file': 'Exempel.svg'} for name in ('One AB', 'Two AB')]
+        with self.app.connect() as db:
+            for profile in profiles:
+                db.execute('INSERT INTO vendor_logos(vendor,logo_file) VALUES(?,?)', (profile['vendor'], profile['logo_file']))
         env = self.save_template(vendor='', logo='Exempel.svg', profiles=profiles)
-        env['messagebox'].showerror.assert_called_once()
-        env['close_preview'].assert_not_called()
+        env['messagebox'].showerror.assert_not_called()
+        env['close_preview'].assert_called_once()
+        self.assertEqual(env['vendor_var'].get(), '')
+        self.assertEqual(env['guess']['template_vendor'], '@svg:exempel.svg')
+        with self.app.connect() as db:
+            rows = db.execute('SELECT vendor,logo_file FROM vendor_logos ORDER BY vendor').fetchall()
+            self.assertEqual([tuple(row) for row in rows], [('@svg:exempel.svg', 'Exempel.svg'), ('One AB', 'Exempel.svg'), ('Two AB', 'Exempel.svg')])
+
+    def test_blank_supplier_saves_logo_and_customer_zones_even_without_selection_callback(self):
+        env = self.save_template(vendor='', logo='Exempel.svg', suggest=False)
+        self.assertEqual(env['vendor_var'].get(), '')
+        self.assertEqual(env['guess']['logo_file'], 'Exempel.svg')
+        env['messagebox'].showerror.assert_not_called()
+        env['close_preview'].assert_called_once()
+        with self.app.connect() as db:
+            self.assertEqual(db.execute('SELECT vendor FROM pdf_zones').fetchone()[0], '@svg:exempel.svg')
+            self.assertEqual(db.execute('SELECT count(*) FROM pdf_zone_samples').fetchone()[0], 1)
+
+    def test_generic_logo_needs_neither_supplier_name_nor_ocr(self):
+        env = self.save_template(vendor='   ', logo='logo.svg')
+        env['messagebox'].showerror.assert_not_called()
+        env['close_preview'].assert_called_once()
+        self.assertEqual(env['guess']['template_vendor'], '@svg:logo.svg')
+
+    def test_blank_supplier_can_attach_logo_without_saving_template(self):
+        env = self.save_template(vendor='', logo='logo.svg', save=False)
+        env['close_preview'].assert_called_once()
+        self.assertEqual(env['guess']['logo_file'], 'logo.svg')
         with self.app.connect() as db:
             self.assertEqual(db.execute('SELECT count(*) FROM vendor_logos').fetchone()[0], 0)
+            self.assertEqual(db.execute('SELECT count(*) FROM pdf_zones').fetchone()[0], 0)
 
     def test_missing_original_name_opens_required_customer_preview_and_preserves_history(self):
         before = self.invoice()

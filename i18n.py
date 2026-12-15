@@ -14,6 +14,10 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Sparad mall (valfritt):": "Saved template (optional):",
+    "Välj logotypen direkt. Fältet för sparad mall kan lämnas tomt.": "Select the logo directly. The saved template field can be left blank.",
+    "Välj logotyp eller sparad mall": "Select a logo or saved template",
+    "Välj en logotyp för att spara fältpositionerna. Du behöver inte ange något leverantörsnamn. Du kan också välja en befintlig mall eller fortsätta utan att spara mall.": "Select a logo to save the field positions. No supplier name is required. You can also select an existing template or continue without saving a template.",
     "Leverantörens logotyp (manuellt val tillåtet)": "Supplier logo (manual selection allowed)",
     "Mallnamn från vald logotyp: {vendor}. Kontrollera namnet innan du sparar. Detta är ett manuellt val, inte en bekräftad bildmatchning.": "Template name from selected logo: {vendor}. Check the name before saving. This is a manual choice, not a confirmed visual match.",
     "Kopiera dagens loggar + olösta fel": "Copy today's logs + unresolved errors",
