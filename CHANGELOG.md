@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.29
+
+- Scope diagnostic clipboard copies to today’s technical/activity records, including current-day rotations, plus every remaining unresolved error regardless of age. Exclude older ordinary history and resolved archives. Preserve multiline tracebacks; labelled legacy text uses local file date when timestamps are unavailable.
+- Clarify the copy button and success report in the main window, Help menu and active-error management panel. No upload or error resolution is performed.
+
 ## 0.7.28
 
 - Fix the mixed pack/grid geometry managers in the PDF-preview body that caused the empty dialog. Restore the donation dialog’s matching pack layout, which was affected by the same earlier edit. Add a complete real-Tk PDF construction/render test.

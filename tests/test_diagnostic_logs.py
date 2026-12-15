@@ -64,9 +64,80 @@ class DiagnosticLogTextTests(unittest.TestCase):
     def test_english_report_translates_scope_and_privacy_warning(self):
         set_language('en')
         report=diagnostic_log_text(self.root,version='test')
-        self.assertIn('Archived logs are not included',report)
+        self.assertIn('Older ordinary log history and archived resolved errors are not included',report)
         self.assertIn('customer information',report)
         self.assertIn('has not been created',report)
+
+    def test_only_today_records_are_copied_from_a_mixed_file_with_full_tracebacks(self):
+        from datetime import date
+        text=('2026-11-24 23:59:59,000 ERROR OLD_ORDINARY\nold trace\n'
+              '2026-11-25 00:00:01,000 ERROR TODAY_ERROR\nTraceback\n  frame details\n'
+              '2026-11-25 12:00:00,000 INFO TODAY_INFO\n'
+              '2026-11-26 00:00:00,000 INFO FUTURE_RECORD\n')
+        (self.root/'app.log').write_bytes(text.encode('utf-8'))
+        report=diagnostic_log_text(self.root,version='test',today=date(2026,11,25))
+        self.assertNotIn('OLD_ORDINARY',report)
+        self.assertNotIn('old trace',report)
+        self.assertNotIn('FUTURE_RECORD',report)
+        self.assertIn('TODAY_ERROR\nTraceback\n  frame details\n',report)
+        self.assertIn('TODAY_INFO',report)
+        self.assertEqual((self.root/'app.log').read_bytes(),text.encode('utf-8'))
+
+    def test_today_rotations_in_root_and_today_archive_are_included_but_resolved_archive_is_not(self):
+        from datetime import date
+        day=date(2026,11,25)
+        archive=self.root/'arkiv'/day.isoformat()
+        archive.mkdir(parents=True)
+        for path,token in ((self.root/'app.log.1','ROOT_ROTATION'),(archive/'activity.log.2','ARCHIVED_TODAY_ROTATION'),(archive/'legacy-2-app.log.1','COLLISION_TODAY')):
+            path.write_bytes(f'2026-11-25 08:00:00,000 INFO {token}\n'.encode('utf-8'))
+        (archive/'app.log.3').write_bytes(b'2026-11-24 12:00:00,000 INFO OLD_IN_TODAY_FOLDER\n')
+        resolved=self.root/'arkiv'/'resolved'/day.isoformat()
+        resolved.mkdir(parents=True)
+        (resolved/'errors.log').write_bytes(b'SECRET_RESOLVED_ARCHIVE')
+        older=self.root/'arkiv'/'2026-11-24';older.mkdir()
+        (older/'app.log').write_bytes(b'OLD_ARCHIVE')
+        report=diagnostic_log_text(self.root,version='test',today=day)
+        for token in ('ROOT_ROTATION','ARCHIVED_TODAY_ROTATION','COLLISION_TODAY'):
+            self.assertIn(token,report)
+        for token in ('OLD_IN_TODAY_FOLDER','SECRET_RESOLVED_ARCHIVE','OLD_ARCHIVE'):
+            self.assertNotIn(token,report)
+
+    def test_older_unresolved_errors_are_kept_even_when_ordinary_old_history_is_excluded(self):
+        from datetime import date
+        from error_log import refresh_error_log
+        (self.root/'app.log').write_bytes(b'2026-11-24 10:00:00,000 ERROR STILL_UNRESOLVED\nfull old traceback\n2026-11-24 11:00:00,000 INFO OLD_SUCCESS\n')
+        refresh_error_log(self.root)
+        report=diagnostic_log_text(self.root,version='test',today=date(2026,11,25))
+        self.assertIn('STILL_UNRESOLVED',report)
+        self.assertIn('full old traceback',report)
+        self.assertNotIn('OLD_SUCCESS',report)
+        self.assertEqual(report.count('STILL_UNRESOLVED'),1)
+
+    def test_resolved_older_error_is_not_in_the_copied_unresolved_section(self):
+        from datetime import date
+        from error_log import refresh_error_log,resolve_errors
+        (self.root/'app.log').write_bytes(b'2026-11-24 10:00:00,000 ERROR OLD_RESOLVED_INCIDENT\n')
+        refresh_error_log(self.root);resolve_errors(self.root);refresh_error_log(self.root)
+        report=diagnostic_log_text(self.root,version='test',today=date(2026,11,25))
+        self.assertNotIn('OLD_RESOLVED_INCIDENT',report)
+
+    def test_legacy_unstamped_text_uses_local_file_date(self):
+        import os
+        from datetime import date,datetime
+        path=self.root/'app.log'
+        path.write_bytes(b'LEGACY_OLD_CONTENT')
+        stamp=datetime(2026,11,24,12).timestamp()
+        os.utime(path,(stamp,stamp))
+        report=diagnostic_log_text(self.root,version='test',today=date(2026,11,25))
+        self.assertNotIn('LEGACY_OLD_CONTENT',report)
+
+    def test_offset_timestamps_are_filtered_by_the_local_calendar_day(self):
+        from datetime import date,datetime,timezone
+        local=datetime(2026,11,25,0,5).astimezone()
+        stamp=local.astimezone(timezone.utc).isoformat()
+        (self.root/'app.log').write_bytes(f'[{stamp}]\nLOCAL_TODAY_STARTUP\n'.encode('utf-8'))
+        report=diagnostic_log_text(self.root,version='test',today=date(2026,11,25))
+        self.assertIn('LOCAL_TODAY_STARTUP',report)
 
 
 class CopyAllLogsTests(unittest.TestCase):

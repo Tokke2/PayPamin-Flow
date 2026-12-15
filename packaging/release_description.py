@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Tydliga PDF-dialogfel och förstärkta kontroller för uppdateringsomstart och autostart.
+Kopiera endast dagens loggar, inklusive roterade delar, samt alla kvarvarande olösta fel.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.

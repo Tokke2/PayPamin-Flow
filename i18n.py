@@ -14,6 +14,12 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Kopiera dagens loggar + olösta fel": "Copy today's logs + unresolved errors",
+    "Dagens loggar ({date}), inklusive roterade delar, samt alla kvarvarande olösta fel oavsett datum. Äldre vanlig logghistorik och arkiverade åtgärdade fel ingår inte.": "Today's logs ({date}), including rotated parts, plus all remaining unresolved errors regardless of date. Older ordinary log history and archived resolved errors are not included.",
+    "Text utan tidsstämpel avgränsas efter filens lokala ändringsdatum. Innehållet förkortas inte.": "Text without timestamps is selected by the file's local modification date. Content is not truncated.",
+    "(Inga poster från idag.)": "(No entries from today.)",
+    "Alla kvarvarande olösta fel, oavsett datum": "All remaining unresolved errors, regardless of date",
+    "Dagens loggar och alla kvarvarande olösta fel har kopierats. Klistra in med Ctrl+V (⌘V på Mac).\n\nÄldre vanlig logghistorik och arkiverade åtgärdade fel ingår inte. Loggar kan innehålla kunduppgifter – granska texten innan du delar den.": "Today's logs and all remaining unresolved errors have been copied. Paste with Ctrl+V (⌘V on Mac).\n\nOlder ordinary log history and archived resolved errors are not included. Logs may contain customer information – review the text before sharing.",
     "PDF-granskningen kunde inte visas": "Could not display PDF review",
     "PDF-dialogen kunde inte byggas eller ritas. Ingen faktura har sparats. Kopiera loggarna för felsökning.\n\n{error}": "The PDF dialog could not be built or rendered. No invoice has been saved. Copy the logs for troubleshooting.\n\n{error}",
     "PDF:en saknar en sida att visa.": "The PDF has no page to display.",
