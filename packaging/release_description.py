@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Importen frågar efter en sparbar kundnamnsmarkering när originalfakturans namn inte kan läsas.
+Tydlig kopplingsknapp högst upp i PDF-dialogen: använd originalets kundnamn i reskontran och spara mallen.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.

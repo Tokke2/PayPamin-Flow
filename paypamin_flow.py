@@ -1375,6 +1375,14 @@ def _extract_or_replace_import_section(batch_path,import_dir,page_indexes,*,invo
     return extracted
 
 
+def preview_invoice_ledger_target(guess):
+    """Only describe a link to the ledger row with this exact invoice number."""
+    if not normalize_invoice_number(guess.get('invoice_no')):
+        return None
+    row=find_duplicate_invoice(guess.get('invoice_no'))
+    return dict(row) if row is not None and has_ledger_import_basis(row) else None
+
+
 def preview_invoice_for_import(owner,path,guess,vendor='',page_indexes=None):
     """Require a marked name only when PDF text and learned zones could not read it."""
     options={'page_indexes':page_indexes}
@@ -6098,6 +6106,23 @@ class ReminderApp(tk.Tk):
         preview_h=min(max(560,area_h-48),self._px(860))
         win.geometry(f'{preview_w}x{preview_h}+{area_left+max(0,(area_w-preview_w)//2)}+{area_top+max(0,(area_h-preview_h)//2)}')
         win.minsize(min(preview_w,self._px(780)),min(preview_h,self._px(540)))
+        # Reserve actions before the expanding PDF/sidebar, including short displays.
+        link_target=preview_invoice_ledger_target(guess)
+        actions=ttk.Frame(win,padding=(12,8));actions.pack(fill='x')
+        primary_label=_('Koppla original → reskontra och spara mall') if link_target else _('Spara mall och fortsätt')
+        ttk.Button(actions,text=primary_label,command=lambda:finish(True),style='Accent.TButton').pack(side='left',padx=(0,8))
+        ttk.Button(actions,text=_('Fortsätt utan att spara mall'),command=lambda:finish(False)).pack(side='left',padx=(0,8))
+        ttk.Button(actions,text=_('Avbryt importen'),command=lambda:cancel_preview()).pack(side='right')
+        link_summary=tk.StringVar()
+        def update_link_summary():
+            if link_target:
+                link_summary.set(_('Faktura {invoice_no} · Reskontra: {saved_customer} → Original: {pdf_customer}. Originalets kundnamn ersätter reskontrans. Betalningar och historik behålls.',invoice_no=link_target['invoice_no'],saved_customer=link_target['customer'],pdf_customer=str(guess.get('customer') or '').strip() or _('(markera kundnamnet)')))
+            else:
+                link_summary.set(_('Markera fälten i originalfakturan. Spara mallen för att återanvända positionerna.'))
+        update_link_summary()
+        summary_label=ttk.Label(win,textvariable=link_summary,wraplength=preview_w-32,style='BodyBold.TLabel')
+        summary_label.pack(fill='x',padx=12,pady=(0,4))
+        summary_label.bind('<Configure>',lambda event:summary_label.configure(wraplength=max(200,event.width)))
         top=ttk.Frame(win,padding=(12,8));top.pack(fill='x')
         ttk.Label(top,text=_('Leverantör / mallnamn:')).pack(side='left')
         vendor_var=tk.StringVar(value=original_vendor)
@@ -6304,6 +6329,7 @@ class ReminderApp(tk.Tk):
                 else:status.set(_('Ingen text hittades i rutan. Försök igen eller kontrollera OCR.'))
                 return
             guess[field]=value
+            if field in ('customer','invoice_no'):update_link_summary()
             if field in result_labels:result_labels[field].configure(text=str(value))
             if field=='org_number':org_var.set(value)
             elif field=='bankgiro_number':bg_var.set(value)
@@ -6373,18 +6399,16 @@ class ReminderApp(tk.Tk):
                 logger.info('Updated learned invoice template: vendor=%s fields=%s logo_set=%s identity_set=%s',vendor_key,','.join(pending),save_logo,bool(org_number or bankgiro_number))
             customer_review['confirmed']=True
             close_preview()
+        def cancel_preview():
+            customer_review['cancelled']=True
+            close_preview()
         def finish(save):
             if state['closed']:return
             try:save_and_finish(save)
             except Exception as exc:
                 logger.exception('Invoice template could not be saved from PDF preview')
                 messagebox.showerror(_('Mallen kunde inte sparas'),_('PDF-granskningen är fortfarande öppen. Försök igen eller fortsätt utan att spara mall.\n\n{error}',error=exc),parent=win)
-        buttons=ttk.Frame(right);buttons.pack(side='bottom',fill='x',pady=8)
-        ttk.Button(buttons,text=_('Fortsätt utan att spara mall'),command=lambda:finish(False)).pack(fill='x',pady=3)
-        ttk.Button(buttons,text=_('Spara leverantörsmall och fortsätt'),command=lambda:finish(True),style='Accent.TButton').pack(fill='x',pady=3)
-        if required_customer:
-            ttk.Button(buttons,text=_('Avbryt importen'),command=close_preview).pack(fill='x',pady=3)
-        win.protocol('WM_DELETE_WINDOW',close_preview if required_customer else lambda:finish(False))
+        win.protocol('WM_DELETE_WINDOW',lambda:cancel_preview())
         try:
             win.update_idletasks()
             render_page()
@@ -6393,6 +6417,7 @@ class ReminderApp(tk.Tk):
             win.wait_window()
         finally:
             close_preview()
+        if customer_review.get('cancelled'):return None
         return guess if not required_customer or customer_review['confirmed'] else None
 
 

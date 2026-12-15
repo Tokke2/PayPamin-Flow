@@ -206,6 +206,76 @@ class CustomerLearningTests(unittest.TestCase):
         owner = SimpleNamespace(dismiss_row_context_menu=Mock())
         self.assertIsNone(self.app.ReminderApp.preview_invoice(owner, str(self.root/'missing.pdf'), {}, required_customer=True))
 
+    def test_preview_link_target_uses_invoice_number_not_customer_name(self):
+        first = self.invoice()
+        self.invoice('TEST-1002')
+        target = self.app.preview_invoice_ledger_target(dict(invoice_no='TEST-1002', customer=first['customer']))
+        self.assertEqual(target['invoice_no'], 'TEST-1002')
+        self.assertIsNone(self.app.preview_invoice_ledger_target(dict(invoice_no='UNKNOWN', customer=first['customer'])))
+        self.assertIsNone(self.app.preview_invoice_ledger_target(dict(invoice_no='', customer=first['customer'])))
+
+    def top_actions(self, guess):
+        """Build the actual top-action code with display-independent widgets."""
+        source = Path(__file__).resolve().parents[1] / 'paypamin_flow.py'
+        tree = ast.parse(source.read_text(encoding='utf-8'))
+        preview = next(node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == 'preview_invoice')
+        def assigns(node, name):
+            return isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == name for target in node.targets)
+        start = next(i for i, node in enumerate(preview.body) if assigns(node, 'link_target'))
+        end = next(i for i, node in enumerate(preview.body) if assigns(node, 'top'))
+        body = next(i for i, node in enumerate(preview.body) if assigns(node, 'body'))
+        self.assertLess(start, end)
+        self.assertLess(end, body)  # Pack actions before the expanding content.
+        buttons = []
+        def button(parent, **options):
+            widget = Mock()
+            buttons.append((parent, options, widget))
+            return widget
+        class Variable:
+            value = ''
+            def set(self, value): self.value = value
+            def get(self): return self.value
+        env = dict(vars(self.app))
+        env.update(guess=guess, win=Mock(), preview_w=780,
+                   ttk=SimpleNamespace(Frame=Mock(), Button=button, Label=Mock()),
+                   tk=SimpleNamespace(StringVar=Variable), finish=Mock(), cancel_preview=Mock())
+        exec(compile(ast.Module(body=preview.body[start:end], type_ignores=[]), 'preview_top_actions', 'exec'), env)
+        return env, buttons
+
+    def test_link_and_template_action_is_in_top_bar_and_shows_name_replacement(self):
+        self.invoice()
+        env, buttons = self.top_actions(dict(invoice_no='TEST-1001', customer='Originalets Testkund'))
+        self.assertEqual(buttons[0][1]['text'], 'Koppla original → reskontra och spara mall')
+        self.assertEqual(buttons[0][1]['style'], 'Accent.TButton')
+        self.assertIs(buttons[0][0], env['actions'])
+        env['actions'].pack.assert_called_once_with(fill='x')
+        buttons[0][1]['command']()
+        env['finish'].assert_called_once_with(True)
+        self.assertIn('Reskontrans felaktiga namn', env['link_summary'].get())
+        self.assertIn('Originalets Testkund', env['link_summary'].get())
+        env['guess']['customer'] = 'Ny markerad Testkund'
+        env['update_link_summary']()
+        self.assertIn('Ny markerad Testkund', env['link_summary'].get())
+        buttons[2][1]['command']()
+        env['cancel_preview'].assert_called_once()
+
+    def test_new_invoice_top_action_does_not_claim_to_replace_a_ledger_row(self):
+        env, buttons = self.top_actions(dict(invoice_no='NEW-1', customer='Ny Testkund'))
+        self.assertEqual(buttons[0][1]['text'], 'Spara mall och fortsätt')
+        self.assertIsNone(env['link_target'])
+
+    def test_cancel_callback_never_confirms_or_saves_partial_preview_values(self):
+        source = Path(__file__).resolve().parents[1] / 'paypamin_flow.py'
+        tree = ast.parse(source.read_text(encoding='utf-8'))
+        preview = next(node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == 'preview_invoice')
+        callback = next(node for node in preview.body if isinstance(node, ast.FunctionDef) and node.name == 'cancel_preview')
+        env = dict(customer_review={'confirmed':False}, close_preview=Mock())
+        exec(compile(ast.Module(body=[callback], type_ignores=[]), 'preview_cancel', 'exec'), env)
+        env['cancel_preview']()
+        self.assertTrue(env['customer_review']['cancelled'])
+        self.assertFalse(env['customer_review']['confirmed'])
+        env['close_preview'].assert_called_once()
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -14,6 +14,11 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Koppla original → reskontra och spara mall": "Link original to ledger and save template",
+    "Spara mall och fortsätt": "Save template and continue",
+    "(markera kundnamnet)": "(mark the customer name)",
+    "Faktura {invoice_no} · Reskontra: {saved_customer} → Original: {pdf_customer}. Originalets kundnamn ersätter reskontrans. Betalningar och historik behålls.": "Invoice {invoice_no} · Ledger: {saved_customer} → Original: {pdf_customer}. The original customer name replaces the ledger name. Payments and history are preserved.",
+    "Markera fälten i originalfakturan. Spara mallen för att återanvända positionerna.": "Mark the fields in the original invoice. Save the template to reuse their positions.",
     "Kundnamn saknas": "Customer name missing",
     "Kundnamnet kunde inte läsas från originalfakturan. Markera Kundnamn i PDF:en och spara mallen för kommande fakturor. Reskontrans namn används inte som ersättning.": "The customer name could not be read from the original invoice. Mark Customer name in the PDF and save the template for future invoices. The ledger name is not used as a substitute.",
     "Markera kundnamnet i originalfakturan innan du fortsätter. Du kan också avbryta importen.": "Mark the customer name in the original invoice before continuing. You can also cancel the import.",

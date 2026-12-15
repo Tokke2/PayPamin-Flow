@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.24
+
+- Move PDF preview actions to a fixed top row so linking and template saving no longer disappear below the field list. For a matching ledger invoice, show an explicit link-and-save-template action and the ledger-to-original customer-name replacement. Payments and reminder history are unchanged.
+- Show cancel alongside the top actions; cancelling or closing the preview does not continue the import.
+
 ## 0.7.23
 
 - When the original PDF and saved zones cannot read the customer name, import now opens the learning preview with Customer name selected. A customer zone must be marked before continuing; save the supplier template to reuse its position for future invoices. The ledger name is not a silent substitute.
