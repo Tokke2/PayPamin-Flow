@@ -26,7 +26,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        # Pin macOS 26 Intel: the macos-latest arm64 pool currently cancels
+        # queued jobs without assigning a runner. Keep the full macOS desktop
+        # test/branding/import check, rather than skipping or allowing failure.
+        os: [windows-latest, macos-26-intel, ubuntu-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
