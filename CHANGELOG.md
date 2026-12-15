@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.27
+
+- Add Copy all logs to the main toolbar, Help menu and active-error dialog. Copy the complete active app.log, activity.log and errors.log with section headings and version/build details; archived logs are explicitly excluded.
+- Refresh unresolved errors and flush log handlers before reading. Missing files are labelled; read/clipboard failures show an error instead of reporting a complete copy. Warn about customer information before sharing. No logs are uploaded.
+
 ## 0.7.26
 
 - Match supplier/logo names independently of logo typography. Include local SVG filenames and text aliases as unsaved suggestions; keep existing stored logo choices intact.

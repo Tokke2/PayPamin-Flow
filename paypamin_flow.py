@@ -89,6 +89,7 @@ from import_watcher import (
 )
 import learning
 import ledger_export
+from diagnostic_logs import diagnostic_log_text
 from ledger_import import (
     LedgerImportError, apply_ledger_import, ensure_ledger_schema,
     plan_ledger_import, read_ledger_report,
@@ -4908,6 +4909,7 @@ class ReminderApp(tk.Tk):
         menu.add_cascade(label=_('Arkiv'),menu=file_menu)
         help_menu=tk.Menu(menu,tearoff=0)
         self.help_menu=help_menu
+        help_menu.add_command(label=_('Kopiera alla loggar'),command=self.copy_all_logs)
         help_menu.add_command(label=_('Visa samlad fellogg'),command=self.open_log)
         help_menu.add_command(label=_('Hantera aktiva fel…'),command=self.manage_error_log)
         help_menu.add_command(label=_('Markera fellogg som åtgärdad'),command=self.resolve_error_log)
@@ -4982,7 +4984,7 @@ class ReminderApp(tk.Tk):
             bar.bind('<Configure>',reflow,add='+')
 
         primary_actions=[('Skanna importmapp',self.scan_import_folder,'Accent.TButton'),('Öppna importmapp',self.open_import_folder,'TButton'),('Öppna exportmapp',self.open_export_folder,'TButton'),('Exportera reskontra',self.export_ledger,'TButton'),('Lägg till faktura-PDF',self.import_invoice,'TButton'),('Lägg till manuellt',self.add_invoice,'TButton'),('Skapa påminnelse',self.make_reminder,'TButton')]
-        secondary_actions=[('Redigera P1',self.edit_p1,'TButton'),('Redigera P2',self.edit_p2,'TButton'),('Markera som betald',self.mark_invoice_paid,'TButton'),('Ångra betalmarkering',self.undo_invoice_paid,'TButton'),('Ignorera / återaktivera',self.toggle_ignore,'TButton'),('Redigera vald',self.edit_invoice,'TButton'),('Visa samlad fellogg',self.open_log,'TButton')]
+        secondary_actions=[('Redigera P1',self.edit_p1,'TButton'),('Redigera P2',self.edit_p2,'TButton'),('Markera som betald',self.mark_invoice_paid,'TButton'),('Ångra betalmarkering',self.undo_invoice_paid,'TButton'),('Ignorera / återaktivera',self.toggle_ignore,'TButton'),('Redigera vald',self.edit_invoice,'TButton'),('Visa samlad fellogg',self.open_log,'TButton'),('Kopiera alla loggar',self.copy_all_logs,'TButton')]
         for actions,padding in ((primary_actions,(24,7,24,5)),(secondary_actions,(24,0,24,14))):
             bar=ttk.Frame(self,padding=padding);bar.pack(fill='x')
             bar_buttons=[ttk.Button(bar,text=_(key),command=cmd,style=style) for key,cmd,style in actions]
@@ -5730,6 +5732,23 @@ class ReminderApp(tk.Tk):
         try:open_path(SVG_DIR)
         except Exception:logger.exception('Could not open SVG folder')
 
+    def copy_all_logs(self):
+        """Copy active technical, activity and unresolved-error logs locally only."""
+        try:
+            for handler in set(logger.handlers+activity_logger.handlers):
+                handler.flush()
+            refresh_error_log(LOG_DIR)
+            text=diagnostic_log_text(LOG_DIR,version=APP_VERSION,commit=APP_RELEASE_COMMIT)
+            self.clipboard_clear()
+            self.clipboard_append(text)
+        except Exception:
+            logger.exception('Could not copy diagnostic logs to clipboard')
+            messagebox.showerror(_('Kunde inte kopiera loggar'),_('Loggarna kunde inte kopieras fullständigt. Försök igen eller öppna loggmappen.'),parent=self)
+            return False
+        log_activity('log','active_logs_copied','completed',characters=len(text),files=3)
+        messagebox.showinfo(_('Loggar kopierade'),_('All text i de tre aktiva loggarna har kopierats. Klistra in med Ctrl+V (⌘V på Mac).\n\nLoggar kan innehålla kunduppgifter. Granska texten innan du delar den. Loggarkivet ingår inte.'),parent=self)
+        return True
+
     def open_log(self):
         logger.info('User opened consolidated error log')
         try:
@@ -5857,6 +5876,7 @@ class ReminderApp(tk.Tk):
             ('Markera valda som åtgärdade',resolve_selected,'Accent.TButton'),
             ('Markera alla som åtgärdade',resolve_all,'TButton'),
             ('Visa samlad fellogg',self.open_log,'TButton'),
+            ('Kopiera alla loggar',self.copy_all_logs,'TButton'),
             ('Stäng',close,'TButton'),
         ):
             actions.add_cell(ttk.Button(buttons,text=_(label),command=command,style=style))

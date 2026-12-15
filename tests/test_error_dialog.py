@@ -30,7 +30,7 @@ class ErrorDialogTests(unittest.TestCase):
         self.window = Mock()
         self.fake = SimpleNamespace(
             _new_toplevel=Mock(return_value=self.window), _error_manager_window=None,
-            _px=lambda value: value, _high_contrast=False, _theme='light', open_log=Mock(),
+            _px=lambda value: value, _high_contrast=False, _theme='light', open_log=Mock(), copy_all_logs=Mock(),
         )
         stack = ExitStack()
         self.addCleanup(stack.close)

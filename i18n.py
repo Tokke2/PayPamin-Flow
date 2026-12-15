@@ -14,6 +14,17 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Kopiera alla loggar": "Copy all logs",
+    "Kunde inte kopiera loggar": "Could not copy logs",
+    "Loggarna kunde inte kopieras fullständigt. Försök igen eller öppna loggmappen.": "The logs could not be copied completely. Try again or open the log folder.",
+    "Loggar kopierade": "Logs copied",
+    "All text i de tre aktiva loggarna har kopierats. Klistra in med Ctrl+V (⌘V på Mac).\n\nLoggar kan innehålla kunduppgifter. Granska texten innan du delar den. Loggarkivet ingår inte.": "All text in the three active logs has been copied. Paste with Ctrl+V (⌘V on Mac).\n\nLogs may contain customer information. Review the text before sharing it. Archived logs are not included.",
+    "Kopierat: {time}": "Copied: {time}",
+    "Tre aktiva loggar. Loggarkivet ingår inte. Innehållet är inte förkortat.": "Three active logs. Archived logs are not included. The content is not truncated.",
+    "Loggar kan innehålla kunduppgifter. Granska texten innan du delar den.": "Logs may contain customer information. Review the text before sharing it.",
+    "Loggfilen får inte vara en symbolisk länk: {name}": "The log file must not be a symbolic link: {name}",
+    "(Loggfilen har inte skapats ännu.)": "(The log file has not been created yet.)",
+    "(Ogiltiga UTF-8-tecken visas som ersättningstecken.)": "(Invalid UTF-8 characters are shown as replacement characters.)",
     "Ingen leverantörsmatchning": "No supplier match",
     "Varken leverantörsnamn eller logotyp kunde matchas entydigt. Namn som bara finns som bild eller konturer kräver installerad OCR med språkdata. Välj annars leverantör och logotyp manuellt.": "Neither the supplier name nor logo could be matched uniquely. Names stored only as images or outlines require installed OCR with language data. Otherwise select the supplier and logo manually.",
     "Matcha leverantörsnamn / logotyp": "Match supplier name / logo",
