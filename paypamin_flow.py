@@ -147,6 +147,15 @@ ERROR_LOG_REFRESH_INTERVAL_MS = 60 * 1000
 CACHE_CLEANUP_INTERVAL_MS = 60 * 60 * 1000
 JOURNAL_BACKUP_INTERVAL_MS = 60 * 60 * 1000
 REMINDER_ARCHIVE_INTERVAL_MS = 60 * 60 * 1000
+# A search that is retyped faster than this never reaches the list, so one
+# pause in typing is one rebuild instead of one per character.
+INVOICE_SEARCH_DEBOUNCE_MS = 250
+# The window may be moved to a screen with different scaling; the scale is
+# re-read this long after the last move, so a drag does not restyle per pixel.
+DISPLAY_SCALE_REFRESH_MS = 400
+# Columns may be squeezed to fit the window only down to this share of their
+# designed width. Below it the table scrolls instead of showing unreadable text.
+INVOICE_COLUMN_MIN_FACTOR = 0.75
 
 APP_DIR = Path.home() / ".paminnelseapp"
 APP_DIR.mkdir(parents=True,exist_ok=True)
@@ -1685,7 +1694,8 @@ def fit_invoice_columns(tree,widths,available,px=None):
     except (TypeError,ValueError):return {}
     if available<=1:return {}
     fitted={column:to_px(value) for column,value in dict(widths).items()}
-    extra=available-sum(fitted.values())
+    total=sum(fitted.values())
+    extra=available-total
     if extra>0:
         for column,share in INVOICE_FLEX_COLUMNS:
             if column not in fitted:continue
@@ -1694,6 +1704,19 @@ def fit_invoice_columns(tree,widths,available,px=None):
         # exactly where the window does instead of a few pixels short.
         last=INVOICE_FLEX_COLUMNS[-1][0]
         if last in fitted:fitted[last]+=available-sum(fitted.values())
+    elif extra<0 and total>0:
+        # A window narrower than the designed table used to keep the full
+        # widths and scroll sideways, which cut every long customer name in
+        # half. Squeezing all columns by the same share keeps their proportions
+        # and fits the screen, but only while the result stays readable: on a
+        # really narrow window the table still scrolls rather than shrinking
+        # text nobody can read.
+        factor=available/total
+        if factor>=INVOICE_COLUMN_MIN_FACTOR:
+            scaled={column:max(1,int(round(value*factor))) for column,value in fitted.items()}
+            last=INVOICE_FLEX_COLUMNS[-1][0]
+            if last in scaled:scaled[last]+=available-sum(scaled.values())
+            if min(scaled.values())>=1:fitted=scaled
     for column,value in fitted.items():
         try:tree.column(column,width=value)
         except Exception:report_fault()
@@ -1918,6 +1941,25 @@ def invoice_search_summary(shown,total,query='',elsewhere=0):
         return _('Visar {shown} av {total} · sökning: {query}',shown=shown,total=total,query=query)
     if more:return _('Inga träffar i den här vyn · {more}',more=more)
     return _('Inga träffar för ”{query}”',query=query)
+
+
+def invoice_totals_text(visible):
+    """Add what the shown rows are worth to the list's status line.
+
+    The line already says how many rows are shown; saying what they add up to
+    answers the question the table is really about, without taking a row of its
+    own. Amounts in different currencies are never added together - the sum
+    would be a number with no meaning - and an empty view says nothing.
+    """
+    if not visible:return ''
+    total=0.0;currencies=set()
+    for row,_stage,remain in visible:
+        currencies.add(str(row['currency'] or 'SEK'))
+        try:total+=float(remain or 0)
+        except (TypeError,ValueError):report_fault()
+    if total<=0.0:return ''
+    if len(currencies)>1:return ' · '+_('Blandade valutor – summeras inte')
+    return ' · '+_('{amount} att få in',amount=money(total,sorted(currencies)[0]))
 
 
 def invoice_view(flt,query='',sort_column='due_date',sort_reverse=False):
@@ -2553,7 +2595,11 @@ class ReminderApp(tk.Tk):
             with Image.open(source) as original:
                 source_width=max(1,original.width)
                 height=max(1,int(round(original.height*width/source_width)))
-                resized=original.convert('RGBA').resize((width,height),Image.LANCZOS)
+                # Premultiplied alpha, exactly like the tray icon: resampling
+                # straight RGBA blends the colour of the fully transparent
+                # corners into the visible edge, and that grey fringe is what
+                # reads as a soft, blurry wordmark on a HiDPI screen.
+                resized=original.convert('RGBa').resize((width,height),Image.LANCZOS).convert('RGBA')
             return ImageTk.PhotoImage(resized,master=self)
         except Exception:
             logger.exception('Icon could not be scaled for the display: %s',source)
@@ -3341,11 +3387,45 @@ class ReminderApp(tk.Tk):
         self.refresh()
 
     def on_invoice_search(self,*_args):
+        """Follow the search field, rebuilding the list once typing pauses.
+
+        The clear button follows the field at once - it is what shows that the
+        field holds text. The list itself is a database read and a rebuild of
+        every row, and the activity log got one line per keystroke; doing that
+        for a word nobody has finished typing costs work and disk for nothing.
+        One pause is one rebuild and one log line.
+        """
         query=self.invoice_search_var.get().strip()
         button=getattr(self,'clear_search_button',None)
         if button is not None:
             try:button.state(['!disabled'] if query else ['disabled'])
             except tk.TclError:report_fault()
+        scheduled=getattr(self,'_defer_invoice_search',None)
+        if callable(scheduled) and scheduled():return
+        # No event loop to schedule on (a test double, or a closing window):
+        # the search still has to happen.
+        log_activity('ui','invoice_search_changed','completed',query=query)
+        self.refresh()
+
+    def _defer_invoice_search(self):
+        """Restart the debounce; return False when there is no window to use."""
+        schedule=getattr(self,'after',None)
+        if schedule is None:return False
+        pending=getattr(self,'_invoice_search_job',None)
+        if pending is not None:
+            try:self.after_cancel(pending)
+            except (tk.TclError,ValueError):report_fault()
+        try:
+            self._invoice_search_job=schedule(INVOICE_SEARCH_DEBOUNCE_MS,self._run_invoice_search)
+        except tk.TclError:
+            report_fault();return False
+        return True
+
+    def _run_invoice_search(self):
+        """Rebuild the list for the search that has settled."""
+        self._invoice_search_job=None
+        try:query=self.invoice_search_var.get().strip()
+        except (AttributeError,tk.TclError):query='';report_fault()
         log_activity('ui','invoice_search_changed','completed',query=query)
         self.refresh()
 
@@ -3483,6 +3563,62 @@ class ReminderApp(tk.Tk):
         try:text=float(self.ui_font_scale)
         except (AttributeError,TypeError):text=1.0
         return max(1,int(round(abs(float(value))*factor*text)))
+
+    def _on_window_configure(self,event=None):
+        """Re-read the display scale once the window has settled on a screen.
+
+        The scale is read once when the window opens, which is right as long as
+        the window never moves. Dragging it to a monitor with different scaling
+        - or the desktop changing its scaling - left every widget drawn at the
+        old pixel size, and that is the soft, blurred look. Only the window's
+        own Configure counts: a child widget resizing does not change which
+        screen the window is on, and reacting to those would restyle the app
+        for every layout change. The delay keeps a drag from restyling per
+        pixel; the check itself is one measurement and a comparison.
+        """
+        if event is not None and getattr(event,'widget',None) is not self:return
+        if getattr(self,'_quitting',False):return
+        pending=getattr(self,'_display_scale_job',None)
+        if pending is not None:
+            try:self.after_cancel(pending)
+            except (tk.TclError,ValueError):report_fault()
+        try:
+            self._display_scale_job=self.after(DISPLAY_SCALE_REFRESH_MS,self._refresh_display_scale)
+        except tk.TclError:report_fault()
+
+    def _refresh_display_scale(self):
+        """Apply a new display scale to artwork, styles and table widths."""
+        self._display_scale_job=None
+        if getattr(self,'_quitting',False):return
+        try:current=float(self._display_scale())
+        except (AttributeError,TypeError,ValueError):
+            report_fault();return
+        try:previous=float(getattr(self,'dpi_scale',1.0) or 1.0)
+        except (TypeError,ValueError):previous=1.0
+        if abs(current-previous)<0.01:return
+        self.dpi_scale=current
+        # The style owns every pixel metric, and repaint_app_palette reads the
+        # new scale from this attribute, so one call restyles the whole app.
+        repaint_app_palette(self)
+        try:self._configure_icons()
+        except Exception:
+            # A redraw that fails must leave the old artwork on screen, never
+            # take the window down with it.
+            logger.exception('Icons could not be redrawn for the new display scale')
+        image=getattr(self,'_brand_logo',None) or getattr(self,'_header_icon',None)
+        if image is not None:
+            for label in list(getattr(self,'_header_backgrounds',()) or ()):
+                try:label.configure(image=image)
+                except tk.TclError:report_fault()
+        # Column widths are design pixels multiplied by this scale, so the
+        # table has to be measured again at the new one.
+        tree=getattr(self,'tree',None)
+        if tree is not None:
+            self._last_invoice_tree_width=None
+            try:self._on_invoice_tree_configure()
+            except tk.TclError:report_fault()
+        logger.info('Display scale changed: %.2f -> %.2f',previous,current)
+        log_activity('ui','display_scale_changed','completed',previous=round(previous,2),current=round(current,2))
 
     def _ui_font_family(self):
         """Pick one UI font that this desktop really has, rather than a guess."""
@@ -3772,7 +3908,7 @@ class ReminderApp(tk.Tk):
     def build(self):
         self._build_menu()
         background=window_palette(self)['background']
-        header=ttk.Frame(self,padding=(24,18,24,12)); header.pack(fill='x')
+        header=ttk.Frame(self,padding=(24,11,24,8)); header.pack(fill='x')
         # The brand band is painted by Tk itself, so the two image labels keep
         # their own reference: a theme change repaints them with the window.
         self._header_backgrounds=[]
@@ -3800,11 +3936,11 @@ class ReminderApp(tk.Tk):
         elif self._update_check_running:self._set_update_check_busy(True)
         primary_actions=[('Skanna importmapp',self.scan_import_folder,'Accent.TButton'),('Öppna importmapp',self.open_import_folder,'TButton'),('Öppna exportmapp',self.open_export_folder,'TButton'),('Lägg till faktura-PDF',self.import_invoice,'TButton'),('Lägg till manuellt',self.add_invoice,'TButton'),('Skapa påminnelse',self.make_reminder,'TButton')]
         secondary_actions=[('Redigera P1',self.edit_p1,'TButton'),('Redigera P2',self.edit_p2,'TButton'),('Markera som betald',self.mark_invoice_paid,'TButton'),('Ångra betalmarkering',self.undo_invoice_paid,'TButton'),('Ignorera / återaktivera',self.toggle_ignore,'TButton'),('Redigera vald',self.edit_invoice,'TButton'),('Visa samlad fellogg',self.open_log,'TButton')]
-        for actions,padding in ((primary_actions,(24,7,24,5)),(secondary_actions,(24,0,24,14))):
+        for actions,padding in ((primary_actions,(24,5,24,3)),(secondary_actions,(24,0,24,9))):
             bar=ttk.Frame(self,padding=padding);bar.pack(fill='x')
             for key,cmd,style in actions:
                 ttk.Button(bar,text=_(key),command=cmd,style=style).pack(side='left',padx=(0,8))
-        controls=ttk.Frame(self,padding=(22,0,22,8));controls.pack(fill='x')
+        controls=ttk.Frame(self,padding=(22,0,22,4));controls.pack(fill='x')
         self.filter_options={'current':_('Aktuella'),'history':_('Historik / arkiverade / betalda'),'all':_('Alla'),'ignored':_('Ignorerade'),'debt_review':_('Kronofogden – granska')}
         self.view_tabs=ttk.Notebook(controls)
         self.filter_tabs={};self.filter_tab_ids={}
@@ -3818,7 +3954,7 @@ class ReminderApp(tk.Tk):
         # The search gets its own row: the tabs keep their width in a narrow
         # window, and the result count sits right beside the field that caused
         # it instead of disappearing under the buttons.
-        searchrow=ttk.Frame(self,padding=(22,0,22,4));searchrow.pack(fill='x')
+        searchrow=ttk.Frame(self,padding=(22,0,22,2));searchrow.pack(fill='x')
         self.search_status=ttk.Label(searchrow,text='',style='Sub.TLabel',justify='left',anchor='w')
         self.search_status.pack(side='left',fill='x',expand=True)
         ttk.Button(searchrow,text=_('Sökhjälp'),command=self.show_search_help).pack(side='right')
@@ -3833,7 +3969,7 @@ class ReminderApp(tk.Tk):
         search.bind('<Escape>',lambda event:self.clear_invoice_search())
         ttk.Label(searchrow,text=_('Sök:')).pack(side='right',padx=(10,6))
         self.invoice_search_var.trace_add('write',self.on_invoice_search)
-        wrap=ttk.Frame(self,padding=(22,8,22,12));wrap.pack(fill='both',expand=True)
+        wrap=ttk.Frame(self,padding=(22,4,22,8));wrap.pack(fill='both',expand=True)
         cols=('invoice_no','customer','due_date','amount','remaining','p1_date','p2_send_date','email_status','stage','fee')
         self.tree=ttk.Treeview(wrap,columns=cols,show='headings',selectmode='browse')
         configure_invoice_row_colors(self.tree,getattr(self,'_high_contrast',False),getattr(self,'_theme','light'))
@@ -3850,6 +3986,9 @@ class ReminderApp(tk.Tk):
             self.tree.column(c,width=self._px(widths[c]),anchor=anchor)
         self.tree.pack(side='top',fill='both',expand=True); sb=ttk.Scrollbar(wrap,orient='vertical',command=self.tree.yview);sb.pack(side='right',fill='y');xsb=ttk.Scrollbar(wrap,orient='horizontal',command=self.tree.xview);xsb.pack(side='bottom',fill='x');self.tree.configure(yscrollcommand=sb.set,xscrollcommand=xsb.set)
         self.tree.bind('<Configure>',self._on_invoice_tree_configure,add='+')
+        # Moving or resizing the window is what can put it on a screen with
+        # different scaling; the handler ignores every other widget's Configure.
+        self.bind('<Configure>',self._on_window_configure,add='+')
         self.tree.bind('<<TreeviewSelect>>',lambda e:self.show_detail())
         self.tree.bind('<Delete>',lambda e:self.delete_invoice())
         self.tree.bind('<Shift-F10>',self.show_selected_row_context_menu)
@@ -3986,7 +4125,7 @@ class ReminderApp(tk.Tk):
         self.show_detail()
         status=getattr(self,'search_status',None)
         if status is not None:
-            try:status.configure(text=invoice_search_summary(len(visible),in_view_total,query,elsewhere))
+            try:status.configure(text=invoice_search_summary(len(visible),in_view_total,query,elsewhere)+invoice_totals_text(visible))
             except tk.TclError:report_fault()
         refresh_summary=getattr(self,'_refresh_defaults_summary',None)
         if callable(refresh_summary):refresh_summary()

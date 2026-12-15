@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
+from types import SimpleNamespace, MethodType
 from unittest.mock import Mock, patch
 
 from test_database import load_headless_app
@@ -278,3 +278,71 @@ class QuitConfirmationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DisplayScaleChangeTests(unittest.TestCase):
+    """The window must follow the screen it is moved to, not the one it opened on.
+
+    The scale is read once at startup, which is right until the window moves to
+    a monitor with different scaling: everything drawn afterwards would be at
+    the old pixel size, and that is the soft, blurred look.
+    """
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.app = load_headless_app(Path(self.temporary.name))
+        self.addCleanup(self.temporary.cleanup)
+
+    def window(self, *, dpi_scale=1.0, measured=1.0):
+        scheduled = []
+        window = SimpleNamespace(
+            _quitting=False, dpi_scale=dpi_scale, ui_font_scale=1.0,
+            _accessibility_style=None, _high_contrast=False, theme="light",
+            _theme="light", _header_backgrounds=[], tree=None,
+            winfo_children=lambda: [], configure=lambda **_options: None,
+            winfo_fpixels=lambda _unit: measured * 96.0,
+            _display_scale_job=None, _last_invoice_tree_width=1,
+        )
+        app = self.app
+        for name in ("_display_scale", "_on_window_configure", "_refresh_display_scale"):
+            setattr(window, name, MethodType(getattr(app.ReminderApp, name), window))
+        window.after = lambda delay, callback: scheduled.append((delay, callback)) or len(scheduled)
+        window.after_cancel = Mock()
+        window.scheduled = scheduled
+        window.repaint = Mock()
+        return window
+
+    def test_a_configure_from_a_child_widget_is_not_a_screen_change(self):
+        """Only the window's own Configure says which screen it is on."""
+        window = self.window()
+        child = object()
+        window._on_window_configure(SimpleNamespace(widget=child))
+        self.assertEqual(window.scheduled, [])
+
+    def test_moving_the_window_schedules_one_settled_check(self):
+        window = self.window()
+        window._on_window_configure(SimpleNamespace(widget=window))
+        self.assertEqual(window.scheduled[0][0], self.app.DISPLAY_SCALE_REFRESH_MS)
+        first_job = window._display_scale_job
+        # A drag fires Configure many times; every one cancels the timer before
+        # starting a new one, so only the last position is ever measured.
+        window._on_window_configure(SimpleNamespace(widget=window))
+        window.after_cancel.assert_called_with(first_job)
+        self.assertNotEqual(window._display_scale_job, first_job)
+
+    def test_an_unchanged_scale_changes_nothing(self):
+        window = self.window(dpi_scale=1.5, measured=1.5)
+        window._refresh_display_scale()
+        self.assertEqual(window.dpi_scale, 1.5)
+        self.assertIsNone(window._display_scale_job)
+
+    def test_a_new_scale_is_applied_to_the_window(self):
+        window = self.window(dpi_scale=1.0, measured=1.5)
+        window._refresh_display_scale()
+        self.assertEqual(window.dpi_scale, 1.5)
+
+    def test_a_quitting_window_never_remeasures(self):
+        window = self.window(dpi_scale=1.0, measured=1.5)
+        window._quitting = True
+        window._refresh_display_scale()
+        self.assertEqual(window.dpi_scale, 1.0)

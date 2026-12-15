@@ -43,6 +43,13 @@ Lokal Python-skrivbordsapp för **Windows, macOS och Linux** som läser Fortnox-
 - PDF sparas lokalt och öppnas i datorns standardprogram. **Öppna exportmapp** i knappraden eller under **Arkiv** öppnar mappen med skapade påminnelser i datorns filhanterare. Den samlade felloggen öppnas via **Visa samlad fellogg** eller **Hjälp → Visa samlad fellogg**.
 - **Automatiskt påminnelsearkiv i kundmappar:** vid appstart och därefter regelbundet flyttas igenkända P1/P2-PDF:er från och med dagen efter sitt ursprungliga påminnelsedatum från `export/` till `export/arkiv/<kund>/`. Kundmappen bestäms från fakturans sparade P1/P2-data, inte genom att gissa ett delat filnamn; en fil utan entydig kundkoppling lämnas kvar och loggas. Även filer i det tidigare platta `export/arkiv/` flyttas till rätt kundmapp när kopplingen finns. Fakturor och påminnelsehistorik ändras inte, arkiverad P1/P2 kan fortfarande öppnas och redigeras och befintliga arkivfiler skrivs aldrig över.
 
+## Skärm, skärpa och layout
+
+- **Skärpan följer skärmen.** Skalningen läses om kort efter att fönstret slutat röra sig, så ett fönster som flyttas till en monitor med annan skalning — eller en ändrad systemskalning — ritas om i rätt pixelstorlek. Logotypen i sidhuvudet skalas med premultiplierad alfa, precis som systemfältsikonen, så den transparenta kanten inte lämnar en grå kant runt bokstäverna.
+- **Tabellen passar fönstret.** Är tabellen bredare än fönstret ger alla kolumner samma andel av sin bredd, så uppdelningen behålls i stället för att skrolla sidled och klippa långa kundnamn. Under 75 % av det utformade breddet skrollar tabellen i stället — text som inte går att läsa hjälper ingen. Fönstret ger dessutom tillbaka ca 30 px genom tätare marginaler; ingen knapp är dold.
+- **Statusraden visar beloppet.** Den räknade redan raderna och säger nu också vad de är värda: `Visar 37 av 37 · 1 245 300,00 kr att få in`. Blandade valutor summeras aldrig ihop, och en vy med bara betalda fakturor ber inte om något.
+- **Sökningen väntar på dig.** Rensa-knappen följer fältet direkt, men listan byggs om först efter en kvarts sekunds paus, och aktivitetsloggen får en rad för den färdiga sökningen i stället för en per tangenttryck.
+
 ## Tangentbord och tillgänglighet
 
 - **Tab / Shift+Tab** flyttar fokus i den visuella ordningen. Knappar, fält, flikar, fakturalistan, textytor och PDF-ytan har tydlig fokusmarkering; dialoger har en egen fokusordning.

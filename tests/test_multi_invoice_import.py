@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from datetime import date, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -107,7 +108,10 @@ class MultiInvoiceImportUiTests(unittest.TestCase):
             "customer": "Befintlig kund",
             "invoice_no": "9101",
             "invoice_date": "",
-            "due_date": "2026-12-01",
+            # Far enough ahead that this invoice is never ripe for P1, whatever
+            # day the suite runs: a fixed date silently crossed the threshold
+            # and the reminder dialog then spoke over the import summary.
+            "due_date": (date.today() + timedelta(days=60)).isoformat(),
             "template_vendor": "",
             "amount": 100,
             "currency": "SEK",

@@ -516,6 +516,23 @@ class InvoiceColumnFitTests(unittest.TestCase):
         # What was asked for is what the table got.
         self.assertEqual(tree.columns, fitted)
 
+    def test_a_window_that_can_still_be_read_is_squeezed_to_fit(self):
+        """A table wider than the window used to scroll and cut names in half."""
+        tree = self.Tree()
+        owner = self.owner(tree)
+        fitted = self.app.ReminderApp._fit_invoice_columns(owner, 1250)
+
+        self.assertEqual(sum(fitted.values()), 1250)
+        base = owner._invoice_column_widths
+        for column, width in base.items():
+            with self.subTest(column=column):
+                self.assertLessEqual(fitted[column], width)
+                self.assertGreater(fitted[column], 0)
+        # Every column gives up the same share, so the layout keeps its shape.
+        for column, width in base.items():
+            with self.subTest(share=column):
+                self.assertAlmostEqual(fitted[column] / width, 1250 / 1340, delta=0.02)
+
     def test_a_narrow_window_keeps_the_readable_base_widths(self):
         tree = self.Tree()
         owner = self.owner(tree)

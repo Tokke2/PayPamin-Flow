@@ -8,7 +8,7 @@ at the end runs the real ``refresh`` against a real database.
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 from unittest.mock import Mock, patch
 
 import i18n
@@ -309,10 +309,10 @@ class SearchInListViewTests(unittest.TestCase):
 
         rows, status = self.render(query="limoeurope")
         self.assertEqual(rows, {"2001", "2003"})
-        self.assertEqual(status, "Visar 2 av 3 · sökning: limoeurope")
+        self.assertEqual(status, "Visar 2 av 3 · sökning: limoeurope · 2 000,00 kr att få in")
 
         rows, status = self.render()
-        self.assertEqual(status, "Visar 3 av 3")
+        self.assertEqual(status, "Visar 3 av 3 · 3 000,00 kr att få in")
 
     def test_a_hit_in_another_tab_is_reported_instead_of_hidden(self):
         self.save("3001", "Limoeurope AB", paid=1000.0)
@@ -325,6 +325,76 @@ class SearchInListViewTests(unittest.TestCase):
         rows, status = self.render(query="limoeurope", filter_key="history")
         self.assertEqual(rows, {"3001"})
         self.assertEqual(status, "Visar 1 av 1 · sökning: limoeurope")
+
+    def test_typing_waits_for_a_pause_before_rebuilding_the_list(self):
+        """One pause is one rebuild, not one per character typed."""
+        variable = SimpleNamespace(value="", get=lambda: variable.value)
+
+        class Button:
+            def __init__(self):
+                self.states = []
+
+            def state(self, states):
+                self.states.append(tuple(states))
+
+        button = Button()
+        scheduled = []
+        fake = SimpleNamespace(
+            invoice_search_var=variable, clear_search_button=button, refresh=Mock(),
+            after=lambda delay, callback: scheduled.append((delay, callback)) or len(scheduled),
+            after_cancel=Mock(),
+        )
+        fake._run_invoice_search = MethodType(self.app.ReminderApp._run_invoice_search, fake)
+        fake._defer_invoice_search = MethodType(self.app.ReminderApp._defer_invoice_search, fake)
+
+        self.app.ReminderApp.on_invoice_search(fake)
+        self.assertEqual(button.states[-1], ("disabled",))
+        self.assertEqual(fake.refresh.call_count, 0)
+        self.assertEqual(scheduled[0][0], self.app.INVOICE_SEARCH_DEBOUNCE_MS)
+
+        variable.value = "limo"
+        self.app.ReminderApp.on_invoice_search(fake)
+        # The clear button still answers at once; only the list waits.
+        self.assertEqual(button.states[-1], ("!disabled",))
+        self.assertEqual(fake.refresh.call_count, 0)
+        fake.after_cancel.assert_called()
+
+        scheduled[-1][1]()
+        self.assertEqual(fake.refresh.call_count, 1)
+        self.assertIsNone(fake._invoice_search_job)
+
+
+class TotalsLineTests(unittest.TestCase):
+    """The status line says what the rows it is showing are worth."""
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.app = load_headless_app(Path(self.temporary.name))
+        self.addCleanup(self.temporary.cleanup)
+
+    def text(self, *rows):
+        return self.app.invoice_totals_text(list(rows))
+
+    def test_an_empty_view_says_nothing(self):
+        self.assertEqual(self.text(), "")
+
+    def test_one_currency_is_added_up(self):
+        rows = [
+            ({"currency": "SEK"}, "Väntar P1", 1000.0),
+            ({"currency": "SEK"}, "Väntar P2", 500.0),
+        ]
+        self.assertEqual(self.text(*rows), " · 1 500,00 kr att få in")
+
+    def test_mixed_currencies_are_never_added_up(self):
+        rows = [
+            ({"currency": "SEK"}, "Väntar P1", 1000.0),
+            ({"currency": "EUR"}, "Väntar P1", 500.0),
+        ]
+        self.assertEqual(self.text(*rows), " · Blandade valutor – summeras inte")
+
+    def test_a_view_of_paid_invoices_asks_for_nothing(self):
+        self.assertEqual(self.text(({"currency": "SEK"}, "Avslutad", 0.0)), "")
+
 
     def test_help_and_clear_are_real_actions(self):
         variable = SimpleNamespace(value="limo", get=lambda: variable.value, set=lambda value: setattr(variable, "value", value))
