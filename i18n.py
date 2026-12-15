@@ -14,6 +14,11 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "PDF-granskningen kunde inte visas": "Could not display PDF review",
+    "PDF-dialogen kunde inte byggas eller ritas. Ingen faktura har sparats. Kopiera loggarna för felsökning.\n\n{error}": "The PDF dialog could not be built or rendered. No invoice has been saved. Copy the logs for troubleshooting.\n\n{error}",
+    "PDF:en saknar en sida att visa.": "The PDF has no page to display.",
+    "Den uppdaterade appen stängdes direkt efter startbekräftelsen.": "The updated app exited immediately after acknowledging startup.",
+    "Autostartfilen kunde inte verifieras.": "The autostart file could not be verified.",
     "Kopiera alla loggar": "Copy all logs",
     "Kunde inte kopiera loggar": "Could not copy logs",
     "Loggarna kunde inte kopieras fullständigt. Försök igen eller öppna loggmappen.": "The logs could not be copied completely. Try again or open the log folder.",

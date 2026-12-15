@@ -204,7 +204,28 @@ class CustomerLearningTests(unittest.TestCase):
 
     def test_missing_pdf_preview_fails_closed_for_required_customer(self):
         owner = SimpleNamespace(dismiss_row_context_menu=Mock())
-        self.assertIsNone(self.app.ReminderApp.preview_invoice(owner, str(self.root/'missing.pdf'), {}, required_customer=True))
+        with patch.object(self.app.messagebox,'showerror',create=True) as error:
+            self.assertIsNone(self.app.ReminderApp.preview_invoice(owner, str(self.root/'missing.pdf'), {}, required_customer=True))
+        error.assert_called_once()
+
+    def test_preview_construction_failure_closes_partial_window_and_pdf(self):
+        resources={}
+        owner=SimpleNamespace()
+        document=Mock(is_closed=False)
+        window=Mock()
+        window.winfo_exists.return_value=True
+        @self.app.guarded_invoice_preview
+        def fail_before_event_loop(current):
+            resources.update(current._invoice_preview_resources)
+            current._invoice_preview_resources.update(document=document,window=window)
+            raise RuntimeError('synthetic sidebar construction error')
+        with patch.object(self.app.messagebox,'showerror',create=True) as error:
+            self.assertIsNone(fail_before_event_loop(owner))
+        document.close.assert_called_once()
+        window.grab_release.assert_called_once()
+        window.destroy.assert_called_once()
+        error.assert_called_once()
+        self.assertIsNone(owner._invoice_preview_resources)
 
     def test_preview_link_target_uses_invoice_number_not_customer_name(self):
         first = self.invoice()

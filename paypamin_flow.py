@@ -8,6 +8,7 @@ Copyright © 2026 PayPamin Flow. Skapare: PayPamin Flow.
 """
 from __future__ import annotations
 import math
+from functools import wraps
 import os, re, sqlite3, sys, webbrowser, subprocess, threading, queue, importlib.util, logging, statistics, hashlib, tempfile, json, time, platform
 from logging.handlers import RotatingFileHandler
 from datetime import date, datetime, timedelta
@@ -1376,6 +1377,32 @@ def _extract_or_replace_import_section(batch_path,import_dir,page_indexes,*,invo
         except OSError:
             report_fault()
     return extracted
+
+
+def guarded_invoice_preview(build):
+    """Clean up even failures before the preview reaches its modal event loop."""
+    @wraps(build)
+    def guarded(owner,*args,**kwargs):
+        previous=getattr(owner,'_invoice_preview_resources',None)
+        resources={}
+        owner._invoice_preview_resources=resources
+        try:
+            return build(owner,*args,**kwargs)
+        except Exception as exc:
+            logger.exception('Invoice preview construction or rendering failed')
+            messagebox.showerror(_('PDF-granskningen kunde inte visas'),_('PDF-dialogen kunde inte byggas eller ritas. Ingen faktura har sparats. Kopiera loggarna för felsökning.\n\n{error}',error=exc),parent=owner)
+            return None
+        finally:
+            owner._invoice_preview_resources=previous
+            window=resources.get('window');document=resources.get('document')
+            try:
+                if document is not None and not document.is_closed:document.close()
+            except Exception:logger.exception('Failed preview PDF cleanup')
+            try:
+                if window is not None and window.winfo_exists():
+                    window.grab_release();window.destroy()
+            except Exception:logger.exception('Failed preview window cleanup')
+    return guarded
 
 
 def preview_invoice_ledger_target(guess):
@@ -4316,8 +4343,9 @@ class ReminderApp(tk.Tk):
 
     def _update_restart_failed(self,release,installed,error,manual):
         try:rollback_update(installed)
-        except UpdateInstallError:logger.exception('Update rollback failed')
-        cleanup_update(installed)
+        except UpdateInstallError:
+            logger.exception('Update rollback failed; recovery backup retained: %s',installed.plan.work_dir)
+        else:cleanup_update(installed)
         self._update_helper_process=None
         self._update_install_running=False;self._set_update_install_busy(False)
         logger.error('Updated app could not be restarted: %s',error)
@@ -6101,18 +6129,19 @@ class ReminderApp(tk.Tk):
         except Exception:logger.exception('Saved PDF zones could not be applied')
         return guess
 
+    @guarded_invoice_preview
     def preview_invoice(self,path,guess,vendor='',page_indexes=None,required_customer=False):
         self.dismiss_row_context_menu()
         try:
             import fitz
             doc=fitz.open(path)
+            self._invoice_preview_resources['document']=doc
         except Exception:
             logger.exception('Could not open PDF preview')
-            return None if required_customer else guess
+            raise
         available_pages=[index for index in (page_indexes if page_indexes is not None else range(len(doc))) if 0<=index<len(doc)]
         if not available_pages:
-            doc.close()
-            return None if required_customer else guess
+            raise ValueError(_('PDF:en saknar en sida att visa.'))
         # Never turn the PDF filename into a supplier when no match was found.
         original_vendor=vendor or ''
         supplier_profiles=saved_supplier_profiles()
@@ -6130,6 +6159,7 @@ class ReminderApp(tk.Tk):
         if not initial_org and len(suggested_orgs)==1:initial_org=format_org_number(next(iter(suggested_orgs)))
         if not initial_bg and len(suggested_bgs)==1:initial_bg=format_bankgiro_number(next(iter(suggested_bgs)))
         win=self._new_toplevel(_('Förhandsgranska faktura – markera fält att läsa'))
+        self._invoice_preview_resources['window']=win
         area_left,area_top,area_w,area_h=monitor_work_area(self)
         preview_x,preview_y,preview_w,preview_h=preview_dialog_bounds((area_left,area_top,area_w,area_h),self._px(1280))
         win.geometry(f'{preview_w}x{preview_h}{preview_x:+d}{preview_y:+d}')

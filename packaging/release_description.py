@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Ny knapp: Kopiera alla loggar till urklipp för snabb felsökning.
+Tydliga PDF-dialogfel och förstärkta kontroller för uppdateringsomstart och autostart.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.

@@ -197,6 +197,33 @@ class AutostartTests(unittest.TestCase):
         quoted = autostart._desktop_argument('/tmp/Pay Pamin/100%/app')
         self.assertEqual(quoted, '"/tmp/Pay Pamin/100%%/app"')
 
+    def test_atomic_startup_failure_keeps_existing_entry_and_cleans_temp(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'login-entry'
+            path.write_bytes(b'working entry')
+            with mock.patch.object(autostart.os,'replace',side_effect=PermissionError('locked')):
+                with self.assertRaises(PermissionError):
+                    autostart._atomic_startup_file(path,b'new entry')
+            self.assertEqual(path.read_bytes(),b'working entry')
+            self.assertEqual(list(Path(folder).iterdir()),[path])
+
+    def test_atomic_startup_file_readback_must_match_before_replacement(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'login-entry'
+            path.write_bytes(b'working entry')
+            with mock.patch.object(Path,'read_bytes',return_value=b'corrupt'):
+                with self.assertRaises(autostart.AutostartError):
+                    autostart._atomic_startup_file(path,b'new entry')
+            self.assertEqual(path.read_bytes(),b'working entry')
+
+    @unittest.skipUnless(sys.platform.startswith('win'),'native Windows shortcut test')
+    def test_real_windows_shortcut_is_created_and_verified_without_registering_login(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'test-only.lnk'
+            autostart._create_windows_shortcut(path,[sys.executable,'-c','pass'])
+            self.assertGreater(path.stat().st_size,0)
+            self.assertFalse(path.with_name('test-only.tmp.lnk').exists())
+
     def test_unsupported_platform_does_not_claim_success(self):
         with mock.patch.object(autostart.sys, "platform", "freebsd14"):
             with self.assertRaises(autostart.AutostartError):

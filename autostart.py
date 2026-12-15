@@ -9,6 +9,7 @@ import os
 import plistlib
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from app_info import APP_DESCRIPTION, APP_DESCRIPTION_SV, APP_ID, APP_NAME, APP_SLUG, MINIMIZED_START_ARG
@@ -159,7 +160,11 @@ def _create_windows_shortcut(shortcut_path: Path, command: list[str]) -> None:
         "$link.IconLocation=$env:PAYPAMIN_FLOW_ICON;"
         "$link.Description=$env:PAYPAMIN_FLOW_DESCRIPTION;"
         "$link.WindowStyle=1;"
-        "$link.Save()"
+        "$link.Save();"
+        "$check=$shell.CreateShortcut($env:PAYPAMIN_FLOW_SHORTCUT);"
+        "if ($check.TargetPath -ne $env:PAYPAMIN_FLOW_TARGET -or "
+        "$check.Arguments -ne $env:PAYPAMIN_FLOW_ARGUMENTS -or "
+        "$check.WorkingDirectory -ne $env:PAYPAMIN_FLOW_WORKDIR) {throw 'Shortcut verification failed'}"
     )
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
@@ -181,7 +186,7 @@ def _create_windows_shortcut(shortcut_path: Path, command: list[str]) -> None:
             timeout=30,
             check=False,
         )
-        if completed.returncode != 0 or not temporary_path.is_file():
+        if completed.returncode != 0 or not temporary_path.is_file() or temporary_path.stat().st_size == 0:
             raise AutostartError(_("Windows-genvägen för autostart kunde inte skapas."))
         os.replace(temporary_path, shortcut_path)
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -204,6 +209,22 @@ def _set_windows_autostart(enabled: bool) -> None:
     _remove_legacy_windows_run_value()
 
 
+def _atomic_startup_file(path, payload):
+    """Publish and read back a login entry without truncating the old entry."""
+    path.parent.mkdir(parents=True,exist_ok=True)
+    descriptor,name=tempfile.mkstemp(prefix='.'+path.name+'.',dir=path.parent)
+    temporary=Path(name)
+    try:
+        with os.fdopen(descriptor,'wb') as stream:
+            stream.write(payload);stream.flush();os.fsync(stream.fileno())
+        if temporary.read_bytes()!=payload:
+            raise AutostartError(_('Autostartfilen kunde inte verifieras.'))
+        os.replace(temporary,path)
+    finally:
+        try:temporary.unlink(missing_ok=True)
+        except OSError:report_fault()
+
+
 def _macos_agent_path() -> Path:
     return Path.home() / "Library" / "LaunchAgents" / f"{APP_ID}.plist"
 
@@ -221,7 +242,7 @@ def _set_macos_autostart(enabled: bool) -> None:
         "LimitLoadToSessionType": "Aqua",
     }
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(plistlib.dumps(payload, sort_keys=True))
+    _atomic_startup_file(path,plistlib.dumps(payload, sort_keys=True))
 
 
 def _linux_desktop_path() -> Path:
@@ -277,4 +298,4 @@ def _set_linux_autostart(enabled: bool) -> None:
         "",
     ])
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content, encoding="utf-8")
+    _atomic_startup_file(path,content.encode("utf-8"))

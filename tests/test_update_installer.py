@@ -331,6 +331,39 @@ class UpdateInstallerTests(unittest.TestCase):
             wait_for_update_restart(installed, process, timeout=0)
         process.terminate.assert_called_once_with()
 
+    def test_dead_child_with_valid_ack_is_not_considered_restarted(self):
+        installed=install_update(self.stage())
+        process=Mock(pid=999)
+        process.poll.return_value=1
+        with patch.object(update_installer,'update_restart_ready',return_value=True):
+            with self.assertRaises(UpdateInstallError):
+                wait_for_update_restart(installed,process)
+
+    def test_child_exiting_immediately_after_ack_is_a_restart_failure(self):
+        installed=install_update(self.stage())
+        process=Mock(pid=999)
+        process.poll.side_effect=[None,1,1]
+        with patch.object(update_installer,'update_restart_ready',return_value=True), patch.object(update_installer.time,'sleep'):
+            with self.assertRaises(UpdateInstallError):
+                wait_for_update_restart(installed,process)
+        self.assertFalse((installed.plan.work_dir/'update-completed.json').exists())
+
+    def test_real_child_process_pid_token_handshake_is_verified_before_cleanup(self):
+        import subprocess
+        import sys
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);ready=root/'ready.json'
+            installed=SimpleNamespace(ready_file=ready,ready_token='test-token',plan=SimpleNamespace(work_dir=root))
+            script="import json,os,sys,time;from pathlib import Path;Path(sys.argv[1]).write_text(json.dumps(dict(pid=os.getpid(),token=sys.argv[2])),encoding='utf-8');time.sleep(20)"
+            process=subprocess.Popen([sys.executable,'-c',script,str(ready),'test-token'],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            try:
+                with patch.object(update_installer,'_log'):
+                    wait_for_update_restart(installed,process,timeout=10)
+                self.assertIsNone(process.poll())
+                self.assertTrue((root/'update-completed.json').is_file())
+            finally:
+                process.terminate();process.wait(timeout=5)
+
     def test_early_child_exit_is_a_readiness_failure(self):
         plan = self.stage()
         installed = install_update(plan)
@@ -421,7 +454,7 @@ class DownloadRetryTests(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual(self.waits, [1.5])
 
-    def test_ready_handshake_removes_backup_immediately_and_startup_cleans_completed_staging(self):
+    def test_parent_confirmation_is_required_before_backup_cleanup(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             staging = root / "paypamin-flow-python-update-test"
@@ -436,7 +469,13 @@ class DownloadRetryTests(unittest.TestCase):
             }
             with patch.dict(update_installer.os.environ, env):
                 self.assertTrue(mark_update_ready())
-            self.assertFalse(backup.exists())
+            self.assertTrue(backup.exists())
+            self.assertFalse((staging / "update-completed.json").exists())
+            installed=SimpleNamespace(ready_file=ready,ready_token="token-123",plan=SimpleNamespace(work_dir=staging))
+            process=Mock(pid=update_installer.os.getpid())
+            process.poll.return_value=None
+            with patch.object(update_installer,"_log"):
+                wait_for_update_restart(installed,process)
             self.assertTrue((staging / "update-completed.json").is_file())
             removed = update_installer.cleanup_completed_update_backups(
                 temp_root=root, target_path=root

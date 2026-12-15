@@ -845,8 +845,9 @@ def mark_update_ready() -> bool:
 
     The parent supplies a one-off path and token only to the child process. An
     atomic write prevents the parent from reading a partial acknowledgement.
-    Once acknowledged, the rollback backup inside the staging directory is no
-    longer needed and is deleted immediately. Normal starts without these
+    The parent must additionally verify that this PID remains alive before
+    deleting the rollback backup. Writing the acknowledgement alone is not
+    a completed update. Normal starts without these
     environment variables do nothing except sweep any completed update folders.
     """
     filename = os.environ.get(UPDATE_READY_FILE_ENV, "")
@@ -863,13 +864,6 @@ def mark_update_ready() -> bool:
         payload = json.dumps({"token": token, "pid": os.getpid()})
         temporary.write_text(payload, encoding="utf-8")
         os.replace(temporary, ready_file)
-        try:
-            (ready_file.parent / "update-completed.json").write_text(payload, encoding="utf-8")
-        except OSError:
-            report_fault()
-        backup_dir = ready_file.parent / "backup"
-        if backup_dir.is_dir() and not backup_dir.is_symlink():
-            shutil.rmtree(backup_dir, ignore_errors=True)
     except (OSError, ValueError, TypeError):
         return False
     finally:
@@ -917,14 +911,23 @@ def wait_for_update_restart(installed: InstalledUpdate, process, timeout=UPDATE_
     deadline = time.monotonic() + float(timeout)
     try:
         while True:
-            if update_restart_ready(installed, process):
-                _log(installed.plan, f"Updated app confirmed UI readiness with PID {process.pid}")
-                return
             return_code = process.poll()
             if return_code is not None:
                 raise UpdateInstallError(
                     _("Den uppdaterade appen stängdes innan starten bekräftades (kod {code}).", code=return_code)
                 )
+            if update_restart_ready(installed, process):
+                # A stale acknowledgement from an already-dead child is not success.
+                time.sleep(0.1)
+                if process.poll() is not None:
+                    raise UpdateInstallError(_("Den uppdaterade appen stängdes direkt efter startbekräftelsen."))
+                try:
+                    marker=installed.plan.work_dir / "update-completed.json"
+                    marker.write_text(json.dumps({"pid":process.pid,"token":installed.ready_token}),encoding="utf-8")
+                except OSError:
+                    report_fault()
+                _log(installed.plan, f"Updated app confirmed UI readiness with PID {process.pid}")
+                return
             if time.monotonic() >= deadline:
                 raise UpdateInstallError(_("Den uppdaterade appen bekräftade inte att den startade i tid."))
             time.sleep(0.1)

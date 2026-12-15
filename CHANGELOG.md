@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.28
+
+- Guard the entire PDF-preview construction, not just final rendering: construction errors close partial windows/documents, stop import and display the logged error rather than leaving an empty dialog.
+- Verify the updated child is alive before accepting its PID/token handshake. Retain rollback backups until parent confirmation, and retain recovery files if rollback fails.
+- Publish Linux/macOS login entries atomically and verify their content before replacement. Read back Windows shortcut target, arguments and working directory before publishing. Existing runtime and local data are unchanged.
+
 ## 0.7.27
 
 - Add Copy all logs to the main toolbar, Help menu and active-error dialog. Copy the complete active app.log, activity.log and errors.log with section headings and version/build details; archived logs are explicitly excluded.

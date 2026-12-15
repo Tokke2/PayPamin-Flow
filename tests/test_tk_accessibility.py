@@ -237,6 +237,49 @@ class RealTkAccessibilityTests(unittest.TestCase):
             self.assertGreaterEqual(final.winfo_rooty(),surface.canvas.winfo_rooty())
             self.assertEqual(actions.winfo_rooty(),top)
 
+    def test_complete_pdf_preview_constructs_renders_and_cancels_without_empty_window(self):
+        import tempfile
+        from pathlib import Path
+        from types import MethodType, SimpleNamespace
+        from unittest.mock import Mock, patch
+        import fitz
+        from test_database import load_headless_app
+        observed=[]
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            app=load_headless_app(root)
+            app.tk=tk;app.ttk=ttk;app.tkfont=tkfont
+            app.DB_PATH=root/'preview.sqlite3';app.SVG_DIR=root/'svg';app.SVG_DIR.mkdir()
+            app.init_db();app.set_language('sv')
+            pdf=root/'invoice.pdf'
+            with fitz.open() as document:
+                document.new_page().insert_text((60,90),'Test Invoice')
+                document.save(pdf)
+            def new_window(title):
+                window=self.track(tk.Toplevel(self.root));window.title(title)
+                def inspect_and_cancel():
+                    def descendants(widget):
+                        for child in widget.winfo_children():
+                            yield child
+                            yield from descendants(child)
+                    widgets=list(descendants(window))
+                    observed.append(any(isinstance(widget,tk.Canvas) and any(widget.type(item)=='image' for item in widget.find_all()) for widget in widgets))
+                    observed.append(any(isinstance(widget,ttk.Label) and widget.cget('text')=='Avlästa värden' for widget in widgets))
+                    window.event_generate('<<CancelPreviewTest>>')
+                    window.destroy()
+                window.after(250,inspect_and_cancel)
+                return window
+            owner=SimpleNamespace(_new_toplevel=new_window,_px=lambda n:n,dismiss_row_context_menu=Mock())
+            owner.close_invoice_preview=MethodType(app.ReminderApp.close_invoice_preview,owner)
+            try:
+                with patch.object(app,'monitor_work_area',return_value=(0,0,1000,700)), patch.object(app.messagebox,'showerror',create=True) as error:
+                    app.ReminderApp.preview_invoice(owner,str(pdf),dict(invoice_no='TEST-1',customer='Test Customer'))
+                error.assert_not_called()
+                self.assertEqual(observed,[True,True])
+            finally:
+                for handler in app.logger.handlers[:]:
+                    app.logger.removeHandler(handler);handler.close()
+
     def test_real_work_area_is_a_usable_rectangle_inside_the_screen(self):
         screen_width, screen_height = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
         left, top, width, height = monitor_work_area(self.root)
