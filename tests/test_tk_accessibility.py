@@ -249,7 +249,7 @@ class RealTkAccessibilityTests(unittest.TestCase):
             root=Path(folder)
             app=load_headless_app(root)
             app.tk=tk;app.ttk=ttk;app.tkfont=tkfont
-            app.DB_PATH=root/'preview.sqlite3';app.SVG_DIR=root/'svg';app.SVG_DIR.mkdir()
+            app.DB_PATH=root/'preview.sqlite3';app.SVG_DIR=root/'svg';app.SVG_DIR.mkdir(exist_ok=True)
             app.init_db();app.set_language('sv')
             pdf=root/'invoice.pdf'
             with fitz.open() as document:
