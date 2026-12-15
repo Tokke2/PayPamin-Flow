@@ -21,7 +21,7 @@ class DiagnosticLogTextTests(unittest.TestCase):
     def test_complete_three_logs_are_labelled_and_not_modified(self):
         content = dict(zip(('app.log','activity.log','errors.log'), ('Teknik åäö\nTraceback\n','Kundaktivitet\n','Olöst fel\n')))
         for name,text in content.items():
-            (self.root/name).write_text(text,encoding='utf-8')
+            (self.root/name).write_bytes(text.encode('utf-8'))
         archive = self.root/'arkiv'
         archive.mkdir()
         (archive/'private.log').write_text('Archived text must not be copied',encoding='utf-8')
@@ -40,9 +40,14 @@ class DiagnosticLogTextTests(unittest.TestCase):
         self.assertEqual(report.count('(Loggfilen har inte skapats ännu.)'),3)
         self.assertEqual(list(self.root.iterdir()),[])
 
+    def test_windows_line_endings_are_copied_without_losing_log_text(self):
+        content='First line\r\nSecond line åäö\r\n'
+        (self.root/'app.log').write_bytes(content.encode('utf-8'))
+        self.assertIn(content,diagnostic_log_text(self.root,version='test'))
+
     def test_large_log_is_not_truncated(self):
         content='BEGIN\n'+'diagnostic line å\n'*100_000+'END\n'
-        (self.root/'app.log').write_text(content,encoding='utf-8')
+        (self.root/'app.log').write_bytes(content.encode('utf-8'))
         self.assertIn(content,diagnostic_log_text(self.root,version='test'))
 
     def test_invalid_utf8_has_an_explicit_notice_not_a_silent_loss(self):
