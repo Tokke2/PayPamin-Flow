@@ -251,6 +251,10 @@ class RealTkAccessibilityTests(unittest.TestCase):
             app.tk=tk;app.ttk=ttk;app.tkfont=tkfont
             app.DB_PATH=root/'preview.sqlite3';app.SVG_DIR=root/'svg';app.SVG_DIR.mkdir(exist_ok=True)
             app.init_db();app.set_language('sv')
+            (app.SVG_DIR/'Selected.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding='utf-8')
+            with app.connect() as db:
+                db.execute('INSERT INTO vendor_logos(vendor,logo_file,org_number,bankgiro_number) VALUES(?,?,?,?)',
+                           ('Chosen AB','Selected.svg','5561234567','1234567'))
             pdf=root/'invoice.pdf'
             with fitz.open() as document:
                 document.new_page().insert_text((60,90),'Test Invoice')
@@ -262,11 +266,20 @@ class RealTkAccessibilityTests(unittest.TestCase):
                         for child in widget.winfo_children():
                             yield child
                             yield from descendants(child)
-                    widgets=list(descendants(window))
-                    observed.append(any(isinstance(widget,tk.Canvas) and any(widget.type(item)=='image' for item in widget.find_all()) for widget in widgets))
-                    observed.append(any(isinstance(widget,ttk.Label) and widget.cget('text')=='Avlästa värden' for widget in widgets))
-                    window.event_generate('<<CancelPreviewTest>>')
-                    window.destroy()
+                    try:
+                        widgets=list(descendants(window))
+                        observed.append(any(isinstance(widget,tk.Canvas) and any(widget.type(item)=='image' for item in widget.find_all()) for widget in widgets))
+                        observed.append(any(isinstance(widget,ttk.Label) and widget.cget('text')=='Avlästa värden' for widget in widgets))
+                        logos=next(widget for widget in widgets if isinstance(widget,ttk.Combobox) and 'Selected.svg' in tuple(widget.cget('values')))
+                        logos.set('Selected.svg')
+                        logos.event_generate('<<ComboboxSelected>>')
+                        window.update_idletasks()
+                        observed.append(any(isinstance(widget,ttk.Combobox) and widget.get()=='Chosen AB' for widget in widgets))
+                        observed.append(any(isinstance(widget,ttk.Entry) and widget.get()=='556123-4567' for widget in widgets))
+                        observed.append(any(isinstance(widget,ttk.Entry) and widget.get()=='123-4567' for widget in widgets))
+                        window.event_generate('<<CancelPreviewTest>>')
+                    finally:
+                        window.destroy()
                 window.after(250,inspect_and_cancel)
                 return window
             owner=SimpleNamespace(_new_toplevel=new_window,_px=lambda n:n,dismiss_row_context_menu=Mock())
@@ -275,7 +288,7 @@ class RealTkAccessibilityTests(unittest.TestCase):
                 with patch.object(app,'monitor_work_area',return_value=(0,0,1000,700)), patch.object(app.messagebox,'showerror',create=True) as error:
                     app.ReminderApp.preview_invoice(owner,str(pdf),dict(invoice_no='TEST-1',customer='Test Customer'))
                 error.assert_not_called()
-                self.assertEqual(observed,[True,True])
+                self.assertEqual(observed,[True,True,True,True,True])
             finally:
                 for handler in app.logger.handlers[:]:
                     app.logger.removeHandler(handler);handler.close()

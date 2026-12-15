@@ -774,7 +774,8 @@ def apply_widget_contrast(root, high_contrast=False, theme="light"):
             # menu row left a white stripe above the branded header.
             background = palette["surface"]
             try:
-                if str(widget.winfo_toplevel().cget("menu")) == str(widget):
+                top = widget.winfo_toplevel()
+                if 'menu' in top.keys() and str(top.cget("menu")) == str(widget):
                     background = palette["background"]
             except Exception:
                 report_fault()

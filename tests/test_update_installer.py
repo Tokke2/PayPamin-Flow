@@ -315,8 +315,9 @@ class UpdateInstallerTests(unittest.TestCase):
             update_installer.UPDATE_READY_FILE_ENV: str(installed.ready_file),
             update_installer.UPDATE_READY_TOKEN_ENV: installed.ready_token,
         }
-        with patch.dict(update_installer.os.environ, environment):
+        with patch.dict(update_installer.os.environ, environment), patch.object(update_installer, 'report_fault') as fault:
             self.assertTrue(mark_update_ready())
+        fault.assert_not_called()
         self.assertTrue(update_restart_ready(installed, process))
         self.assertFalse(update_restart_ready(installed, SimpleNamespace(pid=process.pid + 1)))
         installed.ready_token = "wrong-token"

@@ -330,6 +330,26 @@ class AccessibilityTests(unittest.TestCase):
         accessibility.prepare_focus_tree(root, True)
         self.assertEqual(text.options['highlightcolor'], accessibility.HIGH_CONTRAST_FOCUS)
 
+    def test_menu_without_menu_option_is_styled_without_probing_unsupported_option(self):
+        menu = FakeWidget('Menu')
+        menu.keys = lambda: tuple(menu.options)
+        menu.cget = Mock(side_effect=RuntimeError('unknown option -menu'))
+        with patch.object(accessibility, 'report_fault') as fault:
+            palette = accessibility.apply_widget_contrast(menu)
+        menu.cget.assert_not_called()
+        fault.assert_not_called()
+        self.assertEqual(menu.options['background'], palette['surface'])
+
+    def test_attached_menu_bar_uses_window_background(self):
+        menu = FakeWidget('Menu')
+        root = FakeWidget('Tk', children=[menu])
+        root.options['menu'] = str(menu)
+        root.keys = lambda: tuple(root.options)
+        with patch.object(accessibility, 'report_fault') as fault:
+            palette = accessibility.apply_widget_contrast(root)
+        fault.assert_not_called()
+        self.assertEqual(menu.options['background'], palette['background'])
+
     def test_style_scales_from_fixed_base_sizes_and_maps_focus(self):
         fonts = FakeFontModule()
         style = FakeStyle()

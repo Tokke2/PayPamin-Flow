@@ -1,3 +1,4 @@
+import ast
 import tempfile
 import unittest
 from pathlib import Path
@@ -278,3 +279,36 @@ class QuitConfirmationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FooterSummaryWrappingTests(unittest.TestCase):
+    def test_empty_tk_wraplength_is_never_parsed_and_same_width_is_not_reconfigured(self):
+        source = Path(__file__).resolve().parents[1] / 'paypamin_flow.py'
+        tree = ast.parse(source.read_text(encoding='utf-8'))
+        callback = next(node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == 'wrap_summary')
+        summary = Mock()
+        summary.cget.return_value = ''  # Tk 9's default, not int-compatible.
+        fault = Mock()
+        env = dict(summary=summary, summary_wrap={'width': None}, report_fault=fault,
+                   tk=SimpleNamespace(TclError=RuntimeError))
+        exec(compile(ast.Module(body=[callback], type_ignores=[]), 'footer_wrap', 'exec'), env)
+        for width in (800, 800, 100, 100):
+            env['wrap_summary'](SimpleNamespace(width=width))
+        self.assertEqual([c.kwargs for c in summary.configure.call_args_list], [{'wraplength': 796}, {'wraplength': 240}])
+        summary.cget.assert_not_called()
+        fault.assert_not_called()
+
+    def test_failed_tk_wrap_is_reported_and_can_retry(self):
+        source = Path(__file__).resolve().parents[1] / 'paypamin_flow.py'
+        tree = ast.parse(source.read_text(encoding='utf-8'))
+        callback = next(node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == 'wrap_summary')
+        summary = Mock()
+        summary.configure.side_effect = [RuntimeError('destroyed'), None]
+        fault = Mock()
+        env = dict(summary=summary, summary_wrap={'width': None}, report_fault=fault,
+                   tk=SimpleNamespace(TclError=RuntimeError))
+        exec(compile(ast.Module(body=[callback], type_ignores=[]), 'footer_wrap', 'exec'), env)
+        env['wrap_summary'](SimpleNamespace(width=800))
+        env['wrap_summary'](SimpleNamespace(width=800))
+        fault.assert_called_once()
+        self.assertEqual(summary.configure.call_count, 2)

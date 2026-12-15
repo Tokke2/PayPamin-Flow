@@ -111,6 +111,7 @@ from supplier_matching import (
     parse_supplier_identifier,
     svg_logo_aliases,
     validate_supplier_logo_link,
+    selected_logo_supplier_name,
 )
 from reminder_journal import (
     JOURNAL_FILENAME,
@@ -5110,11 +5111,14 @@ class ReminderApp(tk.Tk):
         # allowed window size or the largest text zoom.
         summary=ttk.Label(foot,text=self._defaults_summary_text(),style='Sub.TLabel',justify='left')
         summary.pack(anchor='w',fill='x')
+        summary_wrap={'width':None}
         def wrap_summary(event):
             """Wrap instead of clipping when the window is narrow."""
             limit=max(240,event.width-4)
             try:
-                if int(summary.cget('wraplength'))!=limit:summary.configure(wraplength=limit)
+                if summary_wrap['width']!=limit:
+                    summary.configure(wraplength=limit)
+                    summary_wrap['width']=limit
             except (tk.TclError,ValueError):report_fault()
         summary.bind('<Configure>',wrap_summary)
         row=ttk.Frame(foot);row.pack(fill='x',pady=(6,0))
@@ -6252,7 +6256,7 @@ class ReminderApp(tk.Tk):
         logo_choices=[_('(Välj logotyp för mallen)'),_('(Ingen logotyp)')]+logo_files
         initial_logo=mapped_logo if mapped_logo in logo_files else logo_choices[0]
         preview_logo_var=tk.StringVar(value=initial_logo)
-        ttk.Label(right,text=_('Logotyp som matchar fakturan'),style='BodyBold.TLabel').pack(anchor='w',pady=(3,0))
+        ttk.Label(right,text=_('Leverantörens logotyp (manuellt val tillåtet)'),style='BodyBold.TLabel').pack(anchor='w',pady=(3,0))
         logo_combo=ttk.Combobox(right,textvariable=preview_logo_var,state='readonly',values=logo_choices,width=27)
         logo_combo.pack(fill='x',pady=(2,2))
         ttk.Label(right,text=_('Logotypen kopplas till vald leverantör/mall ovan.'),wraplength=right_wrap_w,style='Sub.TLabel').pack(anchor='w',pady=(0,2))
@@ -6273,6 +6277,16 @@ class ReminderApp(tk.Tk):
         customer_review={'confirmed':False}
         result_labels={}
         status=tk.StringVar(value=_('Klicka Markera vid ett fält och dra sedan en ruta runt värdet.'))
+        def suggest_selected_logo(_event=None):
+            selected_logo=preview_logo_var.get()
+            suggested=selected_logo_supplier_name(vendor_var.get(),selected_logo,logo_files,supplier_profiles)
+            if suggested and not vendor_var.get().strip():
+                vendor_var.set(suggested)
+                load_selected_profile()
+                preview_logo_var.set(selected_logo)
+                status.set(_('Mallnamn från vald logotyp: {vendor}. Kontrollera namnet innan du sparar. Detta är ett manuellt val, inte en bekräftad bildmatchning.',vendor=suggested))
+        logo_combo.bind('<<ComboboxSelected>>',suggest_selected_logo)
+
         def match_visual_supplier():
             matched=match_supplier(preview_text,supplier_profiles)
             if not matched or (matched.vendor and not any(method in ('org_number','bankgiro_number') for method in matched.method.split('+'))):

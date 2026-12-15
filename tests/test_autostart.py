@@ -173,6 +173,13 @@ class AutostartTests(unittest.TestCase):
             autostart._remove_legacy_windows_run_value()
         fake_winreg.DeleteValue.assert_called_once_with(key_context, autostart.WINDOWS_VALUE_NAME)
 
+    def test_absent_legacy_windows_run_value_is_normal_not_a_fault(self):
+        fake_winreg = mock.MagicMock()
+        fake_winreg.OpenKey.side_effect = FileNotFoundError('not registered')
+        with mock.patch.dict(sys.modules, {'winreg': fake_winreg}), mock.patch.object(autostart, 'report_fault') as fault:
+            autostart._remove_legacy_windows_run_value()
+        fault.assert_not_called()
+
     def test_macos_autostart_writes_and_removes_launch_agent(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             home = Path(temp_dir)

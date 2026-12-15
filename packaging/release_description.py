@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Kopiera endast dagens loggar, inklusive roterade delar, samt alla kvarvarande olösta fel.
+Manuellt vald SVG kan föreslå saknat mallnamn utan krav på bildlikhet. Rättad Tk-textbrytning.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.

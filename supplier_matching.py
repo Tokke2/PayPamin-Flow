@@ -321,3 +321,28 @@ def match_logo_names(text, profiles):
     if candidates:
         return SupplierMatch(next(iter(candidates.values())), 'logo_name', 200)
     return None
+
+
+def selected_logo_supplier_name(vendor, selected_logo, logo_files, profiles=()):
+    """Suggest a name for an explicit logo choice, not an automatic PDF match.
+
+    Preserve typed names. Reuse a unique named link; legacy invoice-number
+    template names are not supplier identities. A descriptive SVG basename is
+    usable without OCR, but generic filenames or conflicting links need input.
+    """
+    if str(vendor or '').strip():
+        return str(vendor).strip()
+    if selected_logo not in set(logo_files) or Path(str(selected_logo)).suffix.casefold() != '.svg':
+        return ''
+    names = {}
+    for profile in profiles:
+        name = str(profile.get('vendor') or '').strip()
+        if (str(profile.get('logo_file') or '').casefold() == str(selected_logo).casefold()
+                and name and not name.isdecimal() and normalize_name(name) not in _GENERIC_LOGO_NAMES):
+            names.setdefault(name.casefold(), name)
+    if len(names) == 1:
+        return next(iter(names.values()))
+    if len(names) > 1:
+        return ''
+    stem = _logo_stem(selected_logo).strip()
+    return stem if normalize_name(stem) not in _GENERIC_LOGO_NAMES and any(c.isalpha() for c in stem) else ''

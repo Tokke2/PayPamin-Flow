@@ -869,8 +869,8 @@ def mark_update_ready() -> bool:
     finally:
         if temporary is not None:
             try:
-                temporary.unlink()
-            except (FileNotFoundError, OSError):
+                temporary.unlink(missing_ok=True)
+            except OSError:
                 report_fault()
     os.environ.pop(UPDATE_READY_FILE_ENV, None)
     os.environ.pop(UPDATE_READY_TOKEN_ENV, None)

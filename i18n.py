@@ -14,6 +14,8 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Leverantörens logotyp (manuellt val tillåtet)": "Supplier logo (manual selection allowed)",
+    "Mallnamn från vald logotyp: {vendor}. Kontrollera namnet innan du sparar. Detta är ett manuellt val, inte en bekräftad bildmatchning.": "Template name from selected logo: {vendor}. Check the name before saving. This is a manual choice, not a confirmed visual match.",
     "Kopiera dagens loggar + olösta fel": "Copy today's logs + unresolved errors",
     "Dagens loggar ({date}), inklusive roterade delar, samt alla kvarvarande olösta fel oavsett datum. Äldre vanlig logghistorik och arkiverade åtgärdade fel ingår inte.": "Today's logs ({date}), including rotated parts, plus all remaining unresolved errors regardless of date. Older ordinary log history and archived resolved errors are not included.",
     "Text utan tidsstämpel avgränsas efter filens lokala ändringsdatum. Innehållet förkortas inte.": "Text without timestamps is selected by the file's local modification date. Content is not truncated.",

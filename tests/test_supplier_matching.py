@@ -19,6 +19,7 @@ from supplier_matching import (
     parse_supplier_identifier,
     svg_logo_aliases,
     validate_supplier_logo_link,
+    selected_logo_supplier_name,
 )
 
 
@@ -318,3 +319,37 @@ class SupplierAppIntegrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SelectedLogoSupplierNameTests(unittest.TestCase):
+    def test_explicit_descriptive_svg_name_needs_no_ocr_or_image_comparison(self):
+        self.assertEqual(selected_logo_supplier_name('', 'Exempel Glas.svg', ['Exempel Glas.svg']), 'Exempel Glas')
+
+    def test_preserves_typed_supplier_even_when_filename_differs(self):
+        self.assertEqual(selected_logo_supplier_name('  Chosen AB  ', 'other.svg', ['other.svg']), 'Chosen AB')
+
+    def test_prefers_unique_stored_identity_over_filename(self):
+        profiles = [{'vendor': 'Chosen AB', 'logo_file': 'x.SVG'}]
+        self.assertEqual(selected_logo_supplier_name('', 'x.svg', ['x.svg'], profiles), 'Chosen AB')
+
+    def test_conflicting_stored_identities_need_manual_name(self):
+        profiles = [{'vendor': name, 'logo_file': 'exempel.svg'} for name in ('One AB', 'Two AB')]
+        self.assertEqual(selected_logo_supplier_name('', 'exempel.svg', ['exempel.svg'], profiles), '')
+
+    def test_numeric_legacy_templates_are_not_supplier_names(self):
+        profiles = [{'vendor': '1234', 'logo_file': 'Exempel.svg'}]
+        self.assertEqual(selected_logo_supplier_name('', 'Exempel.svg', ['Exempel.svg'], profiles), 'Exempel')
+
+    def test_generic_numeric_placeholder_and_unknown_names_need_input(self):
+        for name in ('logo.svg', 'logotyp.svg', '12345.svg', '(Ingen logotyp)', '', 'invoice.svg'):
+            with self.subTest(name=name):
+                self.assertEqual(selected_logo_supplier_name('', name, [name]), '')
+        self.assertEqual(selected_logo_supplier_name('', 'Unknown.svg', []), '')
+
+    def test_generic_implicit_profile_is_not_treated_as_a_supplier_identity(self):
+        self.assertEqual(selected_logo_supplier_name('', 'logo.svg', ['logo.svg'],
+                                                    [{'vendor': 'logo', 'logo_file': 'logo.svg'}]), '')
+
+    def test_case_only_identity_duplicates_are_not_ambiguous(self):
+        profiles = [{'vendor': name, 'logo_file': 'x.svg'} for name in ('Chosen AB', 'chosen ab')]
+        self.assertEqual(selected_logo_supplier_name('', 'x.svg', ['x.svg'], profiles), 'Chosen AB')

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.30
+
+- An explicitly selected SVG can suggest the missing supplier/template name without OCR or image similarity. Preserve typed names and stored links; require input for generic filenames or conflicting suppliers. Do not reuse numeric legacy template names as supplier identities.
+- Fix footer wrapping with empty Tk wraplength values, avoid probing unsupported menu options, and avoid reporting already-removed update temporary files or absent legacy login entries as faults. Existing unresolved errors/history are not cleared.
+
 ## 0.7.29
 
 - Scope diagnostic clipboard copies to today’s technical/activity records, including current-day rotations, plus every remaining unresolved error regardless of age. Exclude older ordinary history and resolved archives. Preserve multiline tracebacks; labelled legacy text uses local file date when timestamps are unavailable.

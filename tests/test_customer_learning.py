@@ -81,24 +81,58 @@ class CustomerLearningTests(unittest.TestCase):
             self.app.ReminderApp.scan_import_folder(owner, automatic=True, paths=[path])
         return info
 
-    def save_template(self, customer='Exempel, Kund', pending=True):
+    def save_template(self, customer='Exempel, Kund', pending=True, vendor='Exempelleverantor', logo='', profiles=()):
         """Run the real preview save callback against the real temporary database."""
         source = Path(__file__).resolve().parents[1] / 'paypamin_flow.py'
         tree = ast.parse(source.read_text(encoding='utf-8'))
         preview = next(node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == 'preview_invoice')
         callback = next(node for node in preview.body if isinstance(node, ast.FunctionDef) and node.name == 'save_and_finish')
-        variable = lambda value: SimpleNamespace(get=lambda: value)
+        def variable(value):
+            result = SimpleNamespace(value=value)
+            result.get = lambda: result.value
+            result.set = lambda text: setattr(result, 'value', text)
+            return result
         env = dict(vars(self.app))
         env.update(required_customer=True, pending={'customer': dict(page_index=0, x0=.50, y0=.24, x1=.95, y1=.30)} if pending else {},
-                   guess=dict(customer=customer), preview_logo_var=variable(''), logo_files=[],
-                   vendor_var=variable('Exempelleverantor'), original_vendor='',
+                   guess=dict(customer=customer), preview_logo_var=variable(logo), logo_files=[logo] if logo else [],
+                   supplier_profiles=profiles, status=variable(''), load_selected_profile=Mock(),
+                   vendor_var=variable(vendor), original_vendor='',
                    preview_text='Exempelleverantor\nFaktura', org_var=variable(''), bg_var=variable(''),
                    initial_org='', initial_bg='', win=Mock(), close_preview=Mock(),
                    customer_review={'confirmed': False}, refresh_json_journal=Mock(),
                    messagebox=SimpleNamespace(showwarning=Mock(), showerror=Mock()))
         exec(compile(ast.Module(body=[callback], type_ignores=[]), 'customer_preview_save', 'exec'), env)
+        suggestion = next(node for node in preview.body if isinstance(node, ast.FunctionDef) and node.name == 'suggest_selected_logo')
+        exec(compile(ast.Module(body=[suggestion], type_ignores=[]), 'customer_logo_select', 'exec'), env)
+        if logo:
+            env['suggest_selected_logo']()
         env['save_and_finish'](True)
         return env
+
+    def test_manual_svg_selection_shows_name_before_saving_without_visual_matching(self):
+        env = self.save_template(vendor='', logo='Exempel Glas.svg')
+        self.assertEqual(env['vendor_var'].get(), 'Exempel Glas')
+        self.assertIn('Exempel Glas', env['status'].get())
+        self.assertEqual(env['guess']['logo_file'], 'Exempel Glas.svg')
+        env['load_selected_profile'].assert_called_once()
+        env['close_preview'].assert_called_once()
+        with self.app.connect() as db:
+            row = db.execute('SELECT vendor,logo_file FROM vendor_logos').fetchone()
+            self.assertEqual(tuple(row), ('exempel glas', 'Exempel Glas.svg'))
+
+    def test_manual_svg_selection_preserves_explicit_supplier(self):
+        env = self.save_template(vendor='Chosen AB', logo='Different.svg')
+        self.assertEqual(env['guess']['template_vendor'], 'Chosen AB')
+        env['load_selected_profile'].assert_not_called()
+        env['close_preview'].assert_called_once()
+
+    def test_ambiguous_logo_requires_name_and_does_not_save(self):
+        profiles = [{'vendor': name, 'logo_file': 'Exempel.svg'} for name in ('One AB', 'Two AB')]
+        env = self.save_template(vendor='', logo='Exempel.svg', profiles=profiles)
+        env['messagebox'].showerror.assert_called_once()
+        env['close_preview'].assert_not_called()
+        with self.app.connect() as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM vendor_logos').fetchone()[0], 0)
 
     def test_missing_original_name_opens_required_customer_preview_and_preserves_history(self):
         before = self.invoice()

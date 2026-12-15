@@ -6,6 +6,7 @@ side effects on import; entries are only changed when set_autostart() is called.
 from __future__ import annotations
 
 import os
+import logging
 import plistlib
 import subprocess
 import sys
@@ -122,7 +123,7 @@ def _remove_legacy_windows_run_value() -> None:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, WINDOWS_RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
             winreg.DeleteValue(key, WINDOWS_VALUE_NAME)
     except FileNotFoundError:
-        report_fault()
+        logging.getLogger(APP_SLUG).debug("No legacy Windows login entry to remove")
 
 
 def _windows_powershell() -> Path:
