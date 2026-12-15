@@ -213,6 +213,8 @@ class VisualLogoAppIntegrationTests(unittest.TestCase):
         self.assertEqual(events, [("preview", "Nordic AB"), ("add", "Nordic AB")])
 
     def test_failed_visual_match_logs_reason_and_manual_review(self):
+        # Remove the unrelated loose reference: uploaded SVGs now participate by name.
+        (self.app.SVG_DIR / 'nordic.svg').unlink()
         other = self.app.SVG_DIR / "other.svg"
         write_svg(other, OTHER_SVG)
         with self.app.connect() as db:

@@ -94,7 +94,7 @@ from ledger_import import (
     plan_ledger_import, read_ledger_report,
 )
 from mail_compose import default_thunderbird_executable, open_thunderbird_draft, windows_uses_thunderbird
-from logo_matching import match_pdf_logo
+from logo_matching import match_pdf_logo, match_pdf_logo_name
 from reminder_archive import ARCHIVE_FOLDER_NAME, archive_old_reminders, customer_archive_path
 from supplier_matching import (
     SupplierMatch,
@@ -103,6 +103,7 @@ from supplier_matching import (
     format_bankgiro_number,
     format_org_number,
     match_supplier,
+    supplier_profiles_with_logos,
     normalize_bankgiro_number,
     normalize_org_number,
     parse_supplier_identifier,
@@ -762,7 +763,7 @@ def set_setting(key,value):
 
 
 def saved_supplier_profiles():
-    """Load logo and legacy zone-only templates for matching and review."""
+    """Load saved templates plus unsaved local SVG name suggestions for review."""
     with connect() as db:
         rows=db.execute('SELECT vendor,logo_file,org_number,bankgiro_number FROM vendor_logos').fetchall()
         zone_vendors=db.execute('SELECT DISTINCT vendor FROM pdf_zones').fetchall()
@@ -778,7 +779,7 @@ def saved_supplier_profiles():
         if not key or key in known:continue
         profiles.append({'vendor':row['vendor'],'logo_file':'','org_number':'','bankgiro_number':'','aliases':[]})
         known.add(key)
-    return profiles
+    return supplier_profiles_with_logos(profiles,SVG_DIR)
 
 
 def match_saved_identifier_zones(path,page_indexes,profiles):
@@ -5991,6 +5992,10 @@ class ReminderApp(tk.Tk):
                     return ''
                 logger.info('Supplier template matched by saved identifier zone: file=%s pages=%s vendor=%s method=%s score=%d',source,pages,zone_match.vendor,zone_match.method,zone_match.score)
                 return zone_match.vendor
+            name_match=match_pdf_logo_name(path,page_indexes,profiles)
+            if name_match:
+                logger.info('Supplier logo name result: file=%s pages=%s vendor=%s method=%s',source,pages,name_match.vendor,name_match.method)
+                return name_match.vendor
             if matched:
                 logger.info('Supplier template matched: file=%s pages=%s vendor=%s method=%s score=%d',source,pages,matched.vendor,matched.method,matched.score)
                 return matched.vendor
@@ -6201,7 +6206,7 @@ class ReminderApp(tk.Tk):
         logo_combo=ttk.Combobox(right,textvariable=preview_logo_var,state='readonly',values=logo_choices,width=27)
         logo_combo.pack(fill='x',pady=(2,2))
         ttk.Label(right,text=_('Logotypen kopplas till vald leverantör/mall ovan.'),wraplength=right_wrap_w,style='Sub.TLabel').pack(anchor='w',pady=(0,2))
-        ttk.Button(right,text=_('Matcha bildlogotyp i PDF'),command=lambda:match_visual_supplier()).pack(fill='x',pady=(0,6))
+        ttk.Button(right,text=_('Matcha leverantörsnamn / logotyp'),command=lambda:match_visual_supplier()).pack(fill='x',pady=(0,6))
         def load_selected_profile(event=None):
             profile=supplier_profile(vendor_var.get())
             if not profile:return
@@ -6219,6 +6224,18 @@ class ReminderApp(tk.Tk):
         result_labels={}
         status=tk.StringVar(value=_('Klicka Markera vid ett fält och dra sedan en ruta runt värdet.'))
         def match_visual_supplier():
+            matched=match_supplier(preview_text,supplier_profiles)
+            if not matched or (matched.vendor and not any(method in ('org_number','bankgiro_number') for method in matched.method.split('+'))):
+                matched=match_pdf_logo_name(path,available_pages,supplier_profiles) or matched
+            if matched:
+                if not matched.vendor:
+                    status.set(_('Leverantörsnamnet är tvetydigt. Välj leverantör manuellt.'))
+                    messagebox.showwarning(_('Tvetydig leverantör'),_('Flera leverantörer matchar namn eller identifierare. Välj leverantör manuellt.'),parent=win)
+                    return
+                vendor_var.set(matched.vendor);load_selected_profile()
+                status.set(_('Leverantören matchades via namn eller identifierare: {vendor}. Bildlikhet krävs inte.',vendor=matched.vendor))
+                logger.info('Dialog supplier name/identifier matched: vendor=%s method=%s',matched.vendor,matched.method)
+                return
             matched=match_pdf_logo(path,available_pages,supplier_profiles,SVG_DIR)
             if matched and matched.vendor:
                 vendor_var.set(matched.vendor);load_selected_profile()
@@ -6232,7 +6249,7 @@ class ReminderApp(tk.Tk):
                 return
             status.set(_('Ingen entydig bildlogotypmatchning hittades i PDF:en.'))
             logger.warning('Dialog visual supplier logo match failed: file=%s page=%d',path,available_pages[0]+1)
-            messagebox.showinfo(_('Ingen bildlogotypmatchning'),_('Logotypen i PDF:en kunde inte matchas entydigt. Kontrollera den tekniska loggen eller välj leverantör manuellt.'),parent=win)
+            messagebox.showinfo(_('Ingen leverantörsmatchning'),_('Varken leverantörsnamn eller logotyp kunde matchas entydigt. Namn som bara finns som bild eller konturer kräver installerad OCR med språkdata. Välj annars leverantör och logotyp manuellt.'),parent=win)
         def activate_field(label):
             field_var.set(label);status.set(_('Markera värdet för: {label}',label=label))
         field_table=ttk.Frame(right);field_table.pack(fill='x',pady=4)

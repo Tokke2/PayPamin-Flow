@@ -265,3 +265,59 @@ def match_supplier(text, profiles) -> SupplierMatch | None:
     if len(best) != 1:
         return SupplierMatch("", "ambiguous_name", 0)
     return best[0]
+
+
+def supplier_profiles_with_logos(profiles, svg_dir):
+    """Include unsaved local SVGs as suggestions, without changing stored links."""
+    result = [dict(profile) for profile in profiles]
+    used = {str(profile.get('logo_file') or '').casefold() for profile in result}
+    known = {normalize_name(profile.get('vendor')) for profile in result}
+    root = Path(svg_dir).resolve()
+    for path in sorted(root.glob('*.svg')):
+        if not path.is_file() or path.name.casefold() in used or path.resolve().parent != root:
+            continue
+        aliases = svg_logo_aliases(path)
+        if not aliases:
+            continue
+        vendor = path.stem if normalize_name(path.stem) not in _GENERIC_LOGO_NAMES else aliases[0]
+        # Never replace a saved logo choice, including an explicit empty choice.
+        existing = next((p for p in result if normalize_name(p.get('vendor')) == normalize_name(vendor)), None)
+        if existing is not None:
+            continue
+        if normalize_name(vendor) in known:
+            continue
+        result.append(dict(vendor=vendor, logo_file=path.name, aliases=aliases,
+                           org_number='', bankgiro_number=''))
+        known.add(normalize_name(vendor))
+    return result
+
+
+def match_logo_names(text, profiles):
+    """Match full logo/supplier names across typography and OCR accent loss.
+
+    No fuzzy spelling or substring guesses: word boundaries and every word in
+    a name still have to agree. Accent-fold collisions remain ambiguous.
+    """
+    def fold(value):
+        return ''.join(c for c in unicodedata.normalize('NFKD', str(value or ''))
+                       if not unicodedata.combining(c))
+    normalized = normalize_name(fold(text))
+    candidates = {}
+    for profile in profiles:
+        vendor = str(profile.get('vendor') or '').strip()
+        if not vendor:
+            continue
+        aliases = profile.get('aliases') or ()
+        if isinstance(aliases, str):
+            aliases = (aliases,)
+        names = [vendor, *aliases]
+        if profile.get('logo_file'):
+            names.append(_logo_stem(profile['logo_file']))
+        names = [name for name in names if normalize_name(name) not in _GENERIC_LOGO_NAMES]
+        if any(_contains_name(normalized, fold(name)) for name in names):
+            candidates[vendor.casefold()] = vendor
+    if len(candidates) > 1:
+        return SupplierMatch('', 'ambiguous_logo_name', 0)
+    if candidates:
+        return SupplierMatch(next(iter(candidates.values())), 'logo_name', 200)
+    return None

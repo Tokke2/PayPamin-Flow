@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.26
+
+- Match supplier/logo names independently of logo typography. Include local SVG filenames and text aliases as unsaved suggestions; keep existing stored logo choices intact.
+- Read the upper-left invoice header, with bounded optional OCR using installed language data for outlined/image logos. Names retain word boundaries; ambiguous names/identifier conflicts require manual choice. Keep visual matching as a separate fallback.
+
 ## 0.7.25
 
 - Fit the PDF learning dialog to the actual monitor work area. Keep top actions responsive and give the field picker its own row.

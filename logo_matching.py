@@ -259,3 +259,63 @@ def match_pdf_logo(path, page_indexes, profiles, svg_dir) -> SupplierMatch | Non
             return SupplierMatch("", "ambiguous_visual_logo", 0)
     logger.info('Visual supplier logo accepted: file=%s page=%d vendor=%s quality=%.2f',path,page_index+1,best.vendor,best.quality)
     return SupplierMatch(best.vendor, "visual_logo", int(round(best.quality * 10)))
+
+
+_HEADER_TEXT_CACHE = {}
+
+
+def _ocr_supplier_header(pixmap):
+    """Use installed OCR only; never download language data or runtimes."""
+    try:
+        import fitz
+        payload = pixmap.pdfocr_tobytes(language='eng')
+        with fitz.open('pdf', payload) as document:
+            return document[0].get_text('text')
+    except Exception:
+        logger.debug('Built-in supplier header OCR unavailable', exc_info=True)
+    try:
+        import pytesseract
+        from PIL import Image
+        return pytesseract.image_to_string(Image.open(BytesIO(pixmap.tobytes('png'))), lang='eng', timeout=15)
+    except Exception as exc:
+        logger.warning('Supplier name OCR unavailable; manual supplier choice remains available: %s', exc)
+        return ''
+
+
+def match_pdf_logo_name(path, page_indexes, profiles):
+    """Read the supplier-logo header name, independent of its font or shape."""
+    from supplier_matching import match_logo_names
+    profiles = list(profiles)
+    if not profiles:
+        return None
+    indexes = list(page_indexes) if page_indexes is not None else [0]
+    index = indexes[0] if indexes else 0
+    try:
+        import fitz
+        path = Path(path)
+        stat = path.stat()
+        key = (str(path.resolve()), stat.st_mtime_ns, stat.st_size, index)
+        with fitz.open(path) as document:
+            if index < 0 or index >= len(document):
+                return None
+            page = document[index]
+            # Exclude the right-hand customer address and lower payment/footer text.
+            clip = fitz.Rect(0, 0, page.rect.width * .62, page.rect.height * .22)
+            text = page.get_text('text', clip=clip)
+            matched = match_logo_names(text, profiles)
+            if matched:
+                return matched
+            ocr = _HEADER_TEXT_CACHE.get(key)
+            if ocr is None:
+                pixmap = page.get_pixmap(matrix=fitz.Matrix(3, 3), clip=clip, alpha=False)
+                ocr = _ocr_supplier_header(pixmap)
+                if ocr.strip():
+                    if len(_HEADER_TEXT_CACHE) >= 32:
+                        _HEADER_TEXT_CACHE.clear()
+                    _HEADER_TEXT_CACHE[key] = ocr
+        matched = match_logo_names(text + '\n' + ocr, profiles)
+        if matched:
+            return SupplierMatch(matched.vendor, 'logo_name_ocr' if matched.vendor else matched.method, matched.score)
+    except Exception:
+        logger.exception('Supplier logo name could not be read: file=%s page=%s', path, index + 1)
+    return None

@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Skärmanpassad PDF-dialog med kompakt fältlista, separat rullning och synliga kopplingsknappar.
+Leverantörsnamn matchas även när SVG och fakturalogotyp har olika utseende.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.

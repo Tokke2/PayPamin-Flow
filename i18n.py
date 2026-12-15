@@ -14,6 +14,13 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Ingen leverantörsmatchning": "No supplier match",
+    "Varken leverantörsnamn eller logotyp kunde matchas entydigt. Namn som bara finns som bild eller konturer kräver installerad OCR med språkdata. Välj annars leverantör och logotyp manuellt.": "Neither the supplier name nor logo could be matched uniquely. Names stored only as images or outlines require installed OCR with language data. Otherwise select the supplier and logo manually.",
+    "Matcha leverantörsnamn / logotyp": "Match supplier name / logo",
+    "Leverantörsnamnet är tvetydigt. Välj leverantör manuellt.": "The supplier name is ambiguous. Select the supplier manually.",
+    "Tvetydig leverantör": "Ambiguous supplier",
+    "Flera leverantörer matchar namn eller identifierare. Välj leverantör manuellt.": "Multiple suppliers match names or identifiers. Select the supplier manually.",
+    "Leverantören matchades via namn eller identifierare: {vendor}. Bildlikhet krävs inte.": "Supplier matched by name or identifier: {vendor}. Visual similarity is not required.",
     "Koppla original → reskontra och spara mall": "Link original to ledger and save template",
     "Spara mall och fortsätt": "Save template and continue",
     "(markera kundnamnet)": "(mark the customer name)",
