@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Välj logotyp och koppla originalet utan att fylla i leverantör eller mallnamn. Sparade mallar är valfria.
+Företagsprofiler med egen reskontra, inställningar och importmapp. Befintliga data ligger kvar i första företaget.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.

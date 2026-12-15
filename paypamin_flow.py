@@ -178,6 +178,7 @@ from accessibility import (
     stepped_font_scale,
     system_high_contrast,
 )
+from company_profiles import CompanyRegistry, PROFILE_ENV, DEFAULT_NAME, switch_company
 from quiet_faults import log_summary, report_fault
 
 IMPORT_WATCH_INTERVAL_MS = 3000
@@ -189,18 +190,22 @@ REMINDER_ARCHIVE_INTERVAL_MS = 60 * 60 * 1000
 
 APP_DIR = Path.home() / ".paminnelseapp"
 APP_DIR.mkdir(parents=True,exist_ok=True)
-DB_PATH = APP_DIR / "paminnelseapp.sqlite3"
-JOURNAL_PATH = APP_DIR / JOURNAL_FILENAME
-JOURNAL_BACKUP_DIR = APP_DIR / "backups" / "journal"
 APP_FOLDER = Path(__file__).resolve().parent
 RESOURCE_DIR = Path(getattr(sys,'_MEIPASS',APP_FOLDER))
-# A frozen app must not write invoices to its temporary bundle or Program Files.
-DATA_FOLDER = APP_DIR if getattr(sys,'frozen',False) else APP_FOLDER
-EXPORT_DIR = DATA_FOLDER / "export"
+COMPANY_REGISTRY = CompanyRegistry(APP_DIR)
+CURRENT_COMPANY = COMPANY_REGISTRY.current(os.environ.get(PROFILE_ENV))
+COMPANY_PATHS = COMPANY_REGISTRY.paths(CURRENT_COMPANY.id,APP_FOLDER,getattr(sys,'frozen',False))
+COMPANY_DIR = COMPANY_PATHS.root
+COMPANY_DIR.mkdir(parents=True,exist_ok=True)
+DB_PATH = COMPANY_PATHS.database
+JOURNAL_PATH = COMPANY_DIR / JOURNAL_FILENAME
+JOURNAL_BACKUP_DIR = COMPANY_DIR / "backups" / "journal"
+DATA_FOLDER = COMPANY_PATHS.data
+EXPORT_DIR = COMPANY_PATHS.export_dir
 EXPORT_DIR.mkdir(parents=True,exist_ok=True)
-SVG_DIR = DATA_FOLDER / "svg"
+SVG_DIR = COMPANY_PATHS.svg_dir
 SVG_DIR.mkdir(parents=True,exist_ok=True)
-IMPORT_DIR = DATA_FOLDER / "import"
+IMPORT_DIR = COMPANY_PATHS.import_dir
 IMPORT_DIR.mkdir(parents=True,exist_ok=True)
 ICON_DIR = RESOURCE_DIR / "assets"
 PRINT_DIR = ICON_DIR / "print"
@@ -3207,7 +3212,7 @@ class ReminderApp(tk.Tk):
             self._startup_withdrawn=True
         except tk.TclError:
             report_fault()
-        self.title(APP_NAME)
+        self.title(f'{APP_NAME} · {self.active_company_name()}')
         self.dpi_scale=self._display_scale()
         self._apply_initial_main_geometry()
         self._style(); self.configure(bg=window_palette(self)['background']); self._configure_icons(); self.current_filter_key='current'
@@ -3233,6 +3238,124 @@ class ReminderApp(tk.Tk):
         self.after(4000,self._run_scheduled_journal_backup)
         self.after(4500,self._run_scheduled_reminder_archive)
         self.after(6000,self._run_scheduled_ledger_reminder)
+
+    def active_company_name(self):
+        name=COMPANY_REGISTRY.current(CURRENT_COMPANY.id).name
+        return _(name) if name==DEFAULT_NAME else name
+
+    def _company_handoff_waiting(self):
+        instance=getattr(self,'_single_instance',None)
+        return instance is not None and not instance.owned
+
+    def _company_switch_blocked(self,manager=None):
+        busy=any(getattr(self,flag,False) for flag in (
+            '_import_scan_running','_update_install_running','_update_check_running',
+            '_python_addon_install_running','_python_addon_updates_running','_addon_restart_started',
+        ))
+        return busy or any(child is not manager and child.winfo_class()=='Toplevel' for child in self.winfo_children())
+
+    def company_profiles(self):
+        """Manage actual sender companies, not supplier invoice templates."""
+        existing=getattr(self,'_company_manager',None)
+        if existing is not None and existing.winfo_exists():
+            existing.lift();return
+        w=self._new_toplevel(_('Företagsprofiler'));self._company_manager=w
+        w.resizable(True,True)
+        surface=ScrollableForm(w,tk,ttk,padding=16);form=surface.form
+        ttk.Label(form,text=_('Aktivt företag: {name}',name=self.active_company_name()),style='Heading.TLabel',wraplength=520).pack(anchor='w',pady=(0,8))
+        ttk.Label(form,text=_('Varje företag har egen reskontra, inställningar, journal, logotyper och import-/exportmappar. Befintliga data ligger kvar i det första företaget. Bara det aktiva företagets importmapp bevakas.'),wraplength=520,justify='left').pack(fill='x',pady=(0,12))
+        combo=ttk.Combobox(form,state='readonly',width=40);combo.pack(fill='x')
+        folder=tk.StringVar()
+        ttk.Label(form,textvariable=folder,wraplength=520,justify='left',style='Sub.TLabel').pack(fill='x',pady=8)
+        profiles=[]
+        def selected():
+            index=combo.current()
+            return profiles[index] if 0<=index<len(profiles) else None
+        def show_folder(event=None):
+            profile=selected()
+            if profile is not None:
+                paths=COMPANY_REGISTRY.paths(profile.id,APP_FOLDER,getattr(sys,'frozen',False))
+                folder.set(_('Importmapp: {path}',path=paths.import_dir))
+        def reload(identity=CURRENT_COMPANY.id):
+            profiles[:]=COMPANY_REGISTRY.profiles()
+            combo.configure(values=[_(p.name) if p.name==DEFAULT_NAME else p.name for p in profiles])
+            combo.current(next(i for i,p in enumerate(profiles) if p.id==identity));show_folder()
+        def create():
+            name=simpledialog.askstring(_('Nytt företag'),_('Företagets namn:'),parent=w)
+            if name is None:return
+            try:
+                profile=COMPANY_REGISTRY.create(name)
+                paths=COMPANY_REGISTRY.paths(profile.id,APP_FOLDER,getattr(sys,'frozen',False))
+                for directory in (paths.import_dir,paths.export_dir,paths.svg_dir):directory.mkdir(parents=True,exist_ok=True)
+                reload(profile.id)
+                log_activity('company','created','completed',company_id=profile.id)
+            except Exception as exc:
+                logger.exception('Could not create company profile')
+                messagebox.showerror(_('Företagsprofiler'),str(exc),parent=w)
+        def rename():
+            profile=selected()
+            if profile is None:return
+            name=simpledialog.askstring(_('Byt företagsnamn'),_('Företagets namn:'),initialvalue=profile.name,parent=w)
+            if name is None:return
+            try:
+                COMPANY_REGISTRY.rename(profile.id,name);reload(profile.id)
+                self.title(f'{APP_NAME} · {self.active_company_name()}')
+                self.company_label.configure(text=_('Aktivt företag: {name}',name=self.active_company_name()))
+            except Exception as exc:
+                logger.exception('Could not rename company profile')
+                messagebox.showerror(_('Företagsprofiler'),str(exc),parent=w)
+        def open_folder():
+            profile=selected()
+            if profile is None:return
+            try:
+                path=COMPANY_REGISTRY.paths(profile.id,APP_FOLDER,getattr(sys,'frozen',False)).import_dir
+                path.mkdir(parents=True,exist_ok=True);open_path(path)
+            except Exception as exc:
+                logger.exception('Could not open company import directory')
+                messagebox.showerror(_('Företagsprofiler'),str(exc),parent=w)
+        combo.bind('<<ComboboxSelected>>',show_folder)
+        ttk.Button(form,text=_('Nytt företag…'),command=create).pack(fill='x',pady=3)
+        ttk.Button(form,text=_('Byt företagsnamn…'),command=rename).pack(fill='x',pady=3)
+        ttk.Button(form,text=_('Öppna vald importmapp'),command=open_folder).pack(fill='x',pady=3)
+        ttk.Button(form,text=_('Byt till valt företag'),command=lambda:self.start_company_switch(selected().id,w) if selected() else None,style='Accent.TButton').pack(fill='x',pady=(10,3))
+        ttk.Button(form,text=_('Stäng'),command=w.destroy).pack(fill='x',pady=3)
+        reload();w.grab_set()
+
+    def start_company_switch(self,identity,manager=None):
+        if identity==CURRENT_COMPANY.id:return False
+        if self._company_switch_blocked(manager):
+            messagebox.showinfo(_('Byt företag'),_('Stäng andra dialoger och vänta tills import eller uppdatering är klar innan du byter företag.'),parent=manager or self)
+            return False
+        profile=COMPANY_REGISTRY.current(identity)
+        if not messagebox.askyesno(_('Byt företag'),_('Byt till {name}? Appen startas om i systemfältet. Inga fakturor eller inställningar flyttas mellan företagen.',name=profile.name),parent=manager or self):return False
+        if manager is not None:manager.destroy()
+        progress=self._new_toplevel(_('Byter företag…'))
+        progress.protocol('WM_DELETE_WINDOW',lambda:None)
+        ttk.Label(progress,text=_('Det nuvarande företaget behålls om det nya inte kan starta.'),wraplength=420,padding=16).pack()
+        progress.grab_set()
+        self._update_install_running=True
+        results=queue.Queue()
+        def run():
+            try:
+                switch_company(COMPANY_REGISTRY,identity,APP_FOLDER,LOG_PATH)
+                results.put((True,''))
+            except Exception as exc:
+                results.put((False,str(exc)))
+        def poll():
+            try:ok,details=results.get_nowait()
+            except queue.Empty:
+                self.after(200,poll);return
+            if ok:
+                logger.info('Company UI handoff completed: %s -> %s',CURRENT_COMPANY.id,identity)
+                self._quitting=True
+                if self.tray is not None:self.tray.stop()
+                self.destroy()
+            else:
+                self._update_install_running=False
+                progress.grab_release();progress.destroy()
+                messagebox.showerror(_('Kunde inte byta företag'),details,parent=self)
+        threading.Thread(target=run,daemon=True).start();self.after(200,poll)
+        return True
 
     def report_callback_exception(self,exc_type,exc_value,exc_traceback):
         """Retain unexpected Tk callback failures in a console-free installation."""
@@ -3297,7 +3420,10 @@ class ReminderApp(tk.Tk):
         if p1:parts.append(_('{count} väntar P1',count=p1))
         if p2:parts.append(_('{count} väntar P2',count=p2))
         if review:parts.append(_('{count} att granska',count=review))
-        return f"{APP_NAME} · "+' · '.join(parts) if parts else APP_NAME
+        text=f"{APP_NAME} · "+' · '.join(parts) if parts else APP_NAME
+        if len(COMPANY_REGISTRY.profiles())>1:
+            text+=' · '+ReminderApp.active_company_name(self)
+        return text
 
     @staticmethod
     def _tray_counts_from_row(row):
@@ -3494,7 +3620,7 @@ class ReminderApp(tk.Tk):
         self.destroy()
 
     def backup_paths(self):
-        return BackupPaths(database=DB_PATH,export_dir=EXPORT_DIR,svg_dir=SVG_DIR,safety_dir=APP_DIR/'backups')
+        return BackupPaths(database=DB_PATH,export_dir=EXPORT_DIR,svg_dir=SVG_DIR,safety_dir=COMPANY_DIR/'backups')
 
     def create_backup(self):
         selected=filedialog.asksaveasfilename(parent=self,title=_('Säkerhetskopiera inställningar och påminnelser'),initialfile=suggested_backup_filename(),defaultextension='.zip',filetypes=[(_('ZIP-säkerhetskopia'),'*.zip')])
@@ -3522,7 +3648,7 @@ class ReminderApp(tk.Tk):
 
     def import_journal(self):
         """Import a portable JSON journal after reinstalling or on another copy."""
-        initial_dir=JOURNAL_BACKUP_DIR if JOURNAL_BACKUP_DIR.is_dir() else APP_DIR
+        initial_dir=JOURNAL_BACKUP_DIR if JOURNAL_BACKUP_DIR.is_dir() else COMPANY_DIR
         selected=filedialog.askopenfilename(
             parent=self,title=_('Importera JSON-journal'),initialdir=str(initial_dir),
             filetypes=[(_('JSON-journal'),'*.json')],
@@ -4157,7 +4283,7 @@ class ReminderApp(tk.Tk):
         if not ui_is_alive(self):return
         try:
             today=date.today().isoformat()
-            busy=getattr(self,'_update_check_running',False) or getattr(self,'_update_install_running',False)
+            busy=getattr(self,'_update_check_running',False) or getattr(self,'_update_install_running',False) or ReminderApp._company_handoff_waiting(self)
             if setting('update_auto')=='1' and setting('update_last_auto_check_date')!=today and not busy:
                 self.check_for_updates(manual=False)
                 # Persist only a launched check, so repeated starts do not each
@@ -4928,6 +5054,7 @@ class ReminderApp(tk.Tk):
         file_menu.add_command(label=_('Öppna logotypmapp'),command=self.open_svg_folder)
         file_menu.add_command(label=_('Rensa cache nu'),command=self.clear_cache_now)
         file_menu.add_separator()
+        file_menu.add_command(label=_('Företagsprofiler…'),command=self.company_profiles)
         file_menu.add_command(label=_('Papperskorg'),command=self.show_trash)
         file_menu.add_separator()
         file_menu.add_command(label=_('Dölj i systemfältet'),command=self.hide_to_tray)
@@ -4975,6 +5102,10 @@ class ReminderApp(tk.Tk):
         # down by its own padding, so the brand band has one baseline.
         ttk.Label(header,text=_('Lokal app · dina filer stannar på datorn'),style='Sub.TLabel').pack(side='left',padx=(18,0))
         ttk.Button(header,text=_('Inställningar'),command=self.settings).pack(side='right')
+        company_bar=ttk.Frame(self,padding=(24,0,24,8));company_bar.pack(fill='x')
+        self.company_label=ttk.Label(company_bar,text=_('Aktivt företag: {name}',name=self.active_company_name()),style='BodyBold.TLabel',wraplength=480)
+        self.company_label.pack(side='left',fill='x',expand=True)
+        ttk.Button(company_bar,text=_('Företagsprofiler…'),command=self.company_profiles).pack(side='right')
         # A hairline under the brand band separates it from the work without
         # boxing the window in.
         ttk.Separator(self).pack(fill='x')
@@ -6524,7 +6655,7 @@ class ReminderApp(tk.Tk):
         """Poll for stable PDFs, then reuse the reviewed manual import flow."""
         if not ui_is_alive(self):return
         try:
-            if self._python_addons_ready and not self._import_scan_running and not getattr(self,'_update_install_running',False) and setting('auto_import')=='1':
+            if self._python_addons_ready and not self._import_scan_running and not getattr(self,'_update_install_running',False) and not ReminderApp._company_handoff_waiting(self) and setting('auto_import')=='1':
                 files=self._import_monitor.poll()
                 if files:
                     logger.info('Automatic import detected %d stable PDF file(s)',len(files))
@@ -6801,7 +6932,7 @@ class ReminderApp(tk.Tk):
     def import_ledger_list(self):
         """Import a complete ledger and reconcile paid invoices automatically after validation."""
         path=filedialog.askopenfilename(
-            title=_('Välj reskontralista'),filetypes=[('PDF','*.pdf')],
+            title=_('Välj reskontralista'),initialdir=str(IMPORT_DIR),filetypes=[('PDF','*.pdf')],
         )
         if not path:return None
         source_name=Path(path).name
@@ -6869,7 +7000,7 @@ class ReminderApp(tk.Tk):
         if not self._quitting:self.after(LEDGER_REMINDER_INTERVAL_MS,self._run_scheduled_ledger_reminder)
 
     def import_invoice(self):
-        path=filedialog.askopenfilename(title=_('Välj faktura-PDF'),filetypes=[('PDF','*.pdf')])
+        path=filedialog.askopenfilename(title=_('Välj faktura-PDF'),initialdir=str(IMPORT_DIR),filetypes=[('PDF','*.pdf')])
         if not path:return
         if is_archived_import_pdf(path,IMPORT_DIR):
             logger.info('Blocked manual import of archived invoice PDF: %s',path)
@@ -6963,7 +7094,7 @@ class ReminderApp(tk.Tk):
 
         row=self.selected()
         if row is None:return None
-        path=filedialog.askopenfilename(title=_('Välj originalfaktura-PDF'),filetypes=[('PDF','*.pdf')])
+        path=filedialog.askopenfilename(title=_('Välj originalfaktura-PDF'),initialdir=str(IMPORT_DIR),filetypes=[('PDF','*.pdf')])
         if not path:return None
         try:
             candidates=read_invoice_candidates(path)
@@ -8581,8 +8712,9 @@ def main():
             else:
                 logger.warning('PayPamin Flow is already running but could not be activated; no duplicate was started')
             return
+        os.environ[PROFILE_ENV]=CURRENT_COMPANY.id
         init_db()
-        logger.info('%s %s started on %s',APP_NAME,APP_VERSION,sys.platform)
+        logger.info('%s %s started on %s · company_id=%s company=%s database=%s import=%s',APP_NAME,APP_VERSION,sys.platform,CURRENT_COMPANY.id,CURRENT_COMPANY.name,DB_PATH,IMPORT_DIR)
         logger.info(
             'Runtime: release_id=%s commit=%s python=%s tk=%s data_dir=%s log_dir=%s '
             'log_files=%s retention_days=%d',

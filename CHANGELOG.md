@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.32
+
+- Add local company profiles with separate databases, settings, contacts, reminders/history, learning, journals/backups and import/export/SVG folders. Existing data stays in the first company without copying or relocation.
+- Manage companies from the main window or File menu. Switch through a console-free, PID/token-confirmed process restart; keep the old company if startup fails. Block switching during editing, import and updates. Only the active company is scanned; technical logs and program updates remain app-wide.
+
 ## 0.7.31
 
 - A manually selected logo is enough to link the original and save field positions with a completely blank supplier/template field, even for generic SVG filenames or shared logos. Use a separate logo-template key instead of guessing a supplier or overwriting shared supplier templates.

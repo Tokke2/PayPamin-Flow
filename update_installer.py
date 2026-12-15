@@ -952,7 +952,7 @@ def prepare_runtime_restart(target_path: Path, log_path: Path) -> InstalledUpdat
     return InstalledUpdate(plan=plan, replacements=[])
 
 
-def restart_updated_app(installed: InstalledUpdate):
+def restart_updated_app(installed: InstalledUpdate, *, environment_overrides=None):
     """Start the updated Python app without a console and return its process."""
 
     if getattr(sys, "frozen", False) or not sys.executable:
@@ -976,6 +976,8 @@ def restart_updated_app(installed: InstalledUpdate):
     installed.ready_file = ready_file
     installed.ready_token = ready_token
     environment = os.environ.copy()
+    if environment_overrides:
+        environment.update(environment_overrides)
     environment[UPDATE_READY_FILE_ENV] = str(ready_file)
     environment[UPDATE_READY_TOKEN_ENV] = ready_token
     try:

@@ -15,6 +15,8 @@ Tidigare hårdkodade uppgifter följer inte med; kontrollera uppgifterna före n
 **Exportera reskontra** skapar som standard en PDF och öppnar den efteråt.
 Visar namn, fakturabelopp, kvar att betala, förfallodatum, dagar förfallen och P1/P2 skickad.
 
+**Företagsprofiler…** i huvudfönstret eller Arkiv skapar separata företag med egna importmappar, reskontror och inställningar. Befintliga data ligger kvar i det första företaget. Bara det aktiva företagets importmapp bevakas. Byte startar om appen i systemfältet; öppna dialoger och jobb måste avslutas först.
+
 ## Stöd utvecklingen
 
 Donationsmenyn finns under **Hjälp → Stöd PayPamin Flow**. Helt frivilligt.

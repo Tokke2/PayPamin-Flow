@@ -74,7 +74,7 @@ Detta dokument samlar **alla hårda regler och arkitekturkrav** anpassade specif
 - **Projekt- och rutval**: Återställ ett tidigare rutval i projektskaparen endast i appar där funktionen faktiskt fanns. PayPamin Flow har ingen projektskapare och ska inte få en konstgjord sådan.
 - **Anpassa funktioner efter varje app**:
   - **Kolumner**: PayPamin Flow har tabellkolumner (`ttk.Treeview`) – samtliga tabeller ska stödja både sortering (med tydlig riktningsindikator) och flytt/omordning av kolumner (`displaycolumns`, sparat i inställningar för huvudtabellen).
-  - **Profiler**: Underflik för profiler i Inställningar läggs *endast* till i appar som faktiskt använder användarprofiler. PayPamin Flow är en enbolags- och kundreskontraapp utan användarprofiler och ska därför inte ha en konstgjord profilflik i Inställningar.
+  - **Profiler**: Underflik för profiler i Inställningar läggs *endast* till i appar som faktiskt använder användarprofiler. PayPamin Flow har nu uttryckligen efterfrågade företagsprofiler för egna avsändarföretag, inte användarkonton eller leverantörsmallar. Varje företag ska ha isolerad databas, reskontra, historik, journal, inställningar, logotyper och import-/exportmappar. Befintliga data ska stanna på sina gamla platser i det första företaget. Profilbyte får inte ske mitt i redigering/import/uppdatering och ska behålla det gamla företaget om den nya processen inte bekräftar start. Bara aktivt företags importmapp bevakas; gemensamma programfiler och de tre tekniska dagsloggarna är appgemensamma.
 
 ---
 

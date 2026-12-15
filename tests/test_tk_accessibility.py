@@ -348,6 +348,47 @@ class RealTkAccessibilityTests(unittest.TestCase):
                 for handler in app.logger.handlers[:]:
                     app.logger.removeHandler(handler); handler.close()
 
+    def test_company_manager_creates_separate_import_folder_without_switching_implicitly(self):
+        import tempfile
+        from pathlib import Path
+        from types import MethodType, SimpleNamespace
+        from unittest.mock import Mock, patch
+        from test_database import load_headless_app
+        with tempfile.TemporaryDirectory() as folder:
+            app = load_headless_app(Path(folder))
+            app.tk = tk; app.ttk = ttk; app.tkfont = tkfont
+            app.set_language('sv')
+            owner = SimpleNamespace(_new_toplevel=lambda title:self.track(tk.Toplevel(self.root)),
+                                    start_company_switch=Mock(), company_label=Mock(), title=Mock())
+            owner.active_company_name = MethodType(app.ReminderApp.active_company_name, owner)
+            try:
+                with patch.object(app.simpledialog, 'askstring', create=True, return_value='Example Second'), patch.object(app, 'open_path') as opened:
+                    app.ReminderApp.company_profiles(owner)
+                    window = owner._company_manager
+                    window.update()
+                    def descendants(widget):
+                        for child in widget.winfo_children():
+                            yield child
+                            yield from descendants(child)
+                    widgets = list(descendants(window))
+                    def click(text):
+                        next(w for w in widgets if isinstance(w,ttk.Button) and w.cget('text')==text).invoke()
+                    click('Nytt företag…')
+                    self.assertEqual(len(app.COMPANY_REGISTRY.profiles()), 2)
+                    self.assertEqual(app.COMPANY_REGISTRY.current().id, 'default')
+                    company = app.COMPANY_REGISTRY.profiles()[1]
+                    path = app.COMPANY_REGISTRY.paths(company.id, app.APP_FOLDER).import_dir
+                    self.assertTrue(path.is_dir())
+                    self.assertNotEqual(path, app.IMPORT_DIR)
+                    click('Öppna vald importmapp'); opened.assert_called_once_with(path)
+                    click('Byt till valt företag')
+                    owner.start_company_switch.assert_called_once_with(company.id, window)
+            finally:
+                if getattr(owner,'_company_manager',None) is not None:
+                    owner._company_manager.destroy()
+                for handler in app.logger.handlers[:]:
+                    app.logger.removeHandler(handler); handler.close()
+
     def test_real_work_area_is_a_usable_rectangle_inside_the_screen(self):
         screen_width, screen_height = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
         left, top, width, height = monitor_work_area(self.root)

@@ -272,7 +272,7 @@ class UpdateInstallerTests(unittest.TestCase):
         ), patch.object(update_installer.subprocess, "Popen", side_effect=popen), patch.object(
             update_installer.subprocess, "CREATE_NO_WINDOW", 0x08000000, create=True
         ), patch.object(update_installer.subprocess, "DETACHED_PROCESS", 0x00000008, create=True):
-            process = restart_updated_app(installed)
+            process = restart_updated_app(installed, environment_overrides={"PAYPAMIN_COMPANY_PROFILE": "example-company"})
         self.assertEqual(process.pid, 4321)
         args, kwargs = calls[0]
         self.assertEqual(args, [str(pythonw.resolve()), str((self.target / "paypamin_flow_launcher.py").resolve())])
@@ -282,6 +282,7 @@ class UpdateInstallerTests(unittest.TestCase):
         self.assertEqual(kwargs["stderr"], update_installer.subprocess.DEVNULL)
         self.assertEqual(kwargs["env"][update_installer.UPDATE_READY_FILE_ENV], str(installed.ready_file))
         self.assertEqual(kwargs["env"][update_installer.UPDATE_READY_TOKEN_ENV], installed.ready_token)
+        self.assertEqual(kwargs["env"]["PAYPAMIN_COMPANY_PROFILE"], "example-company")
 
     def test_unix_restart_uses_the_same_diagnostic_gui_launcher(self):
         plan = self.stage()
