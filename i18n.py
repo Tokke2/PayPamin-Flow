@@ -14,6 +14,7 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Fler åtgärder": "More actions",
     "Välj företag": "Choose company",
     "Företagets importmapp": "Company import folder",
     "Ange ett företagsnamn.": "Enter a company name.",

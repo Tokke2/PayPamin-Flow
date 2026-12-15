@@ -5152,9 +5152,22 @@ class ReminderApp(tk.Tk):
 
         primary_actions=[('Skanna importmapp',self.scan_import_folder,'Accent.TButton'),('Öppna importmapp',self.open_import_folder,'Quiet.TButton'),('Öppna exportmapp',self.open_export_folder,'Quiet.TButton'),('Exportera reskontra',self.export_ledger,'TButton'),('Lägg till faktura-PDF',self.import_invoice,'TButton'),('Lägg till manuellt',self.add_invoice,'TButton'),('Skapa påminnelse',self.make_reminder,'TButton')]
         secondary_actions=[('Redigera P1',self.edit_p1,'TButton'),('Redigera P2',self.edit_p2,'TButton'),('Markera som betald',self.mark_invoice_paid,'TButton'),('Ångra betalmarkering',self.undo_invoice_paid,'TButton'),('Ignorera / återaktivera',self.toggle_ignore,'TButton'),('Redigera vald',self.edit_invoice,'TButton'),('Visa samlad fellogg',self.open_log,'Quiet.TButton'),('Kopiera dagens loggar + olösta fel',self.copy_all_logs,'Quiet.TButton')]
+        overflow_actions=[]
+        if space.compact:
+            # Keep the ledger useful on short screens. Less frequent edits stay
+            # reachable in one labelled menu, not as several extra toolbar rows.
+            visible={'Markera som betald','Redigera vald','Kopiera dagens loggar + olösta fel'}
+            overflow_actions=[action for action in secondary_actions if action[0] not in visible]
+            secondary_actions=[action for action in secondary_actions if action[0] in visible]
         for actions,padding in ((primary_actions,(space.page,space.gap,space.page,space.gap)),(secondary_actions,(space.page,0,space.page,space.section))):
             bar=ttk.Frame(self,padding=padding);bar.pack(fill='x')
             bar_buttons=[ttk.Button(bar,text=_(key),command=cmd,style=style) for key,cmd,style in actions]
+            if actions is secondary_actions and overflow_actions:
+                more_button=ttk.Menubutton(bar,text=_('Fler åtgärder'))
+                more_menu=tk.Menu(more_button,tearoff=0)
+                for key,command,_style in overflow_actions:more_menu.add_command(label=_(key),command=command)
+                self._apply_menu_icons(more_menu);self._instrument_menu_actions(more_menu)
+                more_button.configure(menu=more_menu);bar_buttons.append(more_button)
             _bind_wrapping_action_bar(bar,bar_buttons)
         controls=ttk.Frame(self,padding=(space.page,0,space.page,space.gap));controls.pack(fill='x')
         self.filter_options={'current':_('Aktuella'),'history':_('Historik / arkiverade / betalda'),'all':_('Alla'),'ignored':_('Ignorerade'),'debt_review':_('Kronofogden – granska')}

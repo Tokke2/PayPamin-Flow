@@ -481,6 +481,14 @@ class RealTkAccessibilityTests(unittest.TestCase):
                 for width,height in ((1100,800),(940,700)):
                     window.geometry(f'{width}x{height}+10+10');window.update()
                     self.assertGreater(window.tree.winfo_height(),80)
+                    menu_buttons=[w for w in window.winfo_children() for w in w.winfo_children() if isinstance(w,ttk.Menubutton)]
+                    self.assertTrue(any(w.cget('text')=='Fler åtgärder' for w in menu_buttons))
+                    more=next(w for w in menu_buttons if w.cget('text')=='Fler åtgärder')
+                    menu=window.nametowidget(more.cget('menu'))
+                    labels=[menu.entrycget(i,'label') for i in range(menu.index('end')+1)]
+                    self.assertIn('Redigera P1',labels)
+                    if width==1100:
+                        menu.invoke(labels.index('Redigera P1'));window.edit_p1.assert_called_once()
                     self.assertEqual(window.tree.winfo_manager(),'grid')
                     bars=[w for w in window.tree.master.winfo_children() if isinstance(w,ttk.Scrollbar)]
                     self.assertEqual(len(bars),2)

@@ -507,6 +507,7 @@ class AccessibleStyle:
         # A button is a quiet surface with a hairline border, so a toolbar of
         # them reads as a row of controls rather than as a block of colour.
         self._configure_button("TButton", palette, font(10), size, palette["surface"], palette["text"], palette["border"])
+        self._configure_button("TMenubutton", palette, font(10), size, palette["surface"], palette["text"], palette["border"])
         self._configure_button("Accent.TButton", palette, font(10, "bold"), size, palette["accent"], accent_text, palette["accent"])
         # A borderless button disappears into the surface it sits on and only
         # shows itself on hover; the destructive one keeps the normal button
