@@ -3344,7 +3344,7 @@ class ReminderApp(tk.Tk):
                 db.executemany('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)',(
                     ('payment_import_dir',str(path)),('payment_last_auto_slot',latest_slot()),('payment_watch_enabled','1')))
             invalidate_settings_cache()
-            messagebox.showinfo(_('Betalningsmapp sparad'),_('Mapp: {path}\nEndast Transaktioner*.pdf läses. Automatisk skanning kl. 08:00 och 20:00 lokal tid när appen körs. Använd Skanna betalningsmapp för att läsa nu. Inga fakturor betalmarkeras.',path=path),parent=self)
+            messagebox.showinfo(_('Betalningsmapp sparad'),_('Mapp: {path}\nEndast Transaktioner*.pdf läses. Automatisk skanning kl. 08:00 och 20:00 lokal tid när appen körs. Använd Skanna betalningsmapp för att läsa nu. Betalning registreras först när du bekräftar fakturakopplingen.',path=path),parent=self)
             return True
         except Exception as exc:
             logger.exception('Could not configure payment folder')
@@ -3375,7 +3375,7 @@ class ReminderApp(tk.Tk):
         except tk.TclError:report_fault()
 
     def read_payment_pdfs(self,paths=None,folder=False,automatic=False):
-        """Read-only intake: auto reuse confirmed templates, review uncertainty."""
+        """Read known layouts; only explicit invoice approval books a payment."""
         if ReminderApp._company_switch_blocked(self) or ReminderApp._company_handoff_waiting(self):
             if not automatic:messagebox.showinfo(_('Betalningsmallar'),_('Stäng öppna dialoger och vänta tills pågående arbete är klart före betalningsinläsning.'),parent=self)
             return
@@ -3408,6 +3408,8 @@ class ReminderApp(tk.Tk):
             from payment_import import import_payment_pdf
             store=TemplateStore(connect)
             history=ReadHistory(connect)
+            from payment_matching import PaymentMatcher
+            matcher=PaymentMatcher(connect)
             def review(path):
                 confirmed=[]
                 if automatic and self.state()=='withdrawn':self.deiconify()
@@ -3418,15 +3420,30 @@ class ReminderApp(tk.Tk):
                 if not ui_is_alive(self):break
                 try:
                     digest=file_sha256(path)
-                    if automatic and history.seen(digest,store.recognition_key()):continue
+                    if automatic and history.seen(digest,'allocation-v1:'+store.recognition_key()):continue
                     rows=import_payment_pdf(path,store,review)
                     if rows is None:
                         reports.append(_('{file}: inte bekräftad, kvar för granskning.',file=Path(path).name))
                         continue
-                    if digest==file_sha256(path):history.mark_read(digest,store.recognition_key())
+                    if digest!=file_sha256(path):
+                        raise ValueError(_('Bankunderlaget har ändrats. Läs in filen igen innan du kopplar betalningen.'))
+                    complete=True
                     for row in rows:
                         status=_('Ignorerad – C/IF, annat system') if row['status']=='ignored' else _('Fortnox – avläst, inte betalmarkerad')
+                        if row['status']!='ignored':
+                            existing=matcher.existing(row,digest)
+                            if existing:
+                                status=_('Redan registrerad på faktura {invoice} – ingen dubbelbetalning skapad',invoice=existing['matched_invoice_no'] or str(existing['invoice_id']))
+                            else:
+                                if automatic and self.state()=='withdrawn':self.deiconify()
+                                result=ReminderApp.review_payment_match(self,matcher,path,row,digest)
+                                if result:
+                                    status=_('Faktura {invoice}: {status}',invoice=result['invoice_no'],status=_('Betald') if result['fully_paid'] else _('Delbetald – återstående saldo är öppet'))
+                                else:
+                                    complete=False
+                                    status=_('Inte kopplad – kvar för granskning')
                         reports.append(_('{file} · sida {page} · betalning {record}: {reference} · {amount} · {status}',file=Path(path).name,page=row['page']+1,record=row['record']+1,reference=row['values'].get('reference',''),amount=row['values'].get('amount',''),status=status))
+                    if complete and digest==file_sha256(path):history.mark_read(digest,'allocation-v1:'+store.recognition_key())
                     log_activity('payment_import','read','completed',records=len(rows),ignored=sum(r['status']=='ignored' for r in rows))
                 except Exception as exc:
                     logger.exception('Payment PDF intake failed')
@@ -3437,7 +3454,7 @@ class ReminderApp(tk.Tk):
             footer=ttk.Frame(window,padding=8);footer.pack(side='bottom',fill='x')
             ttk.Button(footer,text=_('Stäng'),command=window.destroy).pack(anchor='e')
             surface=ScrollableForm(window,tk,ttk,padding=12)
-            ttk.Label(surface.form,text=_('Inga fakturor har betalmarkerats. C/IF-undantag gäller bara respektive betalning, för alla årtal.'),wraplength=720,justify='left',style='BodyBold.TLabel').pack(fill='x',pady=(0,12))
+            ttk.Label(surface.form,text=_('Endast uttryckligen bekräftade fakturakopplingar registrerar betalning. Ej kopplade betalningar väntar på granskning. C/IF ignoreras per betalning, för alla årtal.'),wraplength=720,justify='left',style='BodyBold.TLabel').pack(fill='x',pady=(0,12))
             for report in reports:
                 ttk.Label(surface.form,text=report,wraplength=720,justify='left').pack(fill='x',pady=4)
             self._prepare_modal_toplevel(window)
@@ -3446,6 +3463,30 @@ class ReminderApp(tk.Tk):
             messagebox.showerror(_('Betalningsmallar'),str(exc),parent=self)
         finally:
             self._payment_import_running=False
+
+    def review_payment_match(self,matcher,path,row,digest):
+        """A template confirmation is not an invoice/payment approval."""
+        from payment_match_ui import PaymentMatchDialog
+        window=self._new_toplevel(_('Betalningsmatchning'))
+        try:
+            dialog=PaymentMatchDialog(window,matcher,row,digest,path,ReminderApp.active_company_name(self),_,
+                table_features=enable_treeview_features,open_path=open_path,
+                source_unchanged=lambda:file_sha256(path)==digest)
+        except Exception:
+            window.destroy()
+            raise
+        window._payment_match_dialog=dialog
+        x,y,width,height=preview_dialog_bounds(monitor_work_area(self),self._px(1000))
+        window.geometry(f'{width}x{height}{x:+d}{y:+d}')
+        self._prepare_modal_toplevel(window)
+        self.wait_window(window)
+        if dialog.result:
+            result=dialog.result
+            log_activity('payment_import','allocated','completed',invoice_id=result['invoice_id'],invoice_no=result['invoice_no'],
+                         paid=result['paid'],remaining=result['remaining'],payment_date=row['values']['date'])
+            refresh_json_journal(parent=self)
+            self.refresh()
+        return dialog.result
 
     def company_profiles(self,create_new=False):
         """Manage actual sender companies, not supplier invoice templates."""

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.43
+
+- Add explicit payment-to-invoice matching: show active company, bank reference/date/amount, candidate customer/invoice and balance before/after, with links to both originals. Ambiguous candidates require selection; another invoice requires an explicit discrepancy confirmation. Full coverage marks paid; partial payments leave the remaining balance open. No payment is booked merely by reading or learning a template.
+- Persist company-local allocation evidence and duplicate checks atomically with the invoice update. Reject stale invoice state, changed source files, already-paid/ignored/unreviewed invoices, currency differences and overpayments. Preserve historical snapshots and reminder events. Read-only caches from older versions do not hide pending allocations; Review later remains retryable. Without a unique bank transaction ID, identical reference/date/amount payments are conservatively blocked as possible duplicates.
+
 ## 0.7.42
 
 - Include 13 authorized Handelsbanken payment base layouts, installed once per company without overwriting existing rules, edits or deletions. Ship only normalized field coordinates and static-layout hashes, not bank PDFs or payment/person/account values.

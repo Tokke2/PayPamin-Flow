@@ -645,7 +645,7 @@ class RealTkAccessibilityTests(unittest.TestCase):
                 editor.confirm_import()
             owner.wait_window=Mock(side_effect=confirm)
             try:
-                with patch.object(app,'monitor_work_area',return_value=(0,0,1100,800)),patch.object(dialogs,'askyesno',return_value=True),patch.object(dialogs,'showerror') as error,patch.object(app.messagebox,'showerror',create=True) as app_error:
+                with patch.object(app,'monitor_work_area',return_value=(0,0,1100,800)),patch.object(dialogs,'askyesno',return_value=True),patch.object(dialogs,'showerror') as error,patch.object(app.messagebox,'showerror',create=True) as app_error,patch.object(app.ReminderApp,'review_payment_match',return_value=None) as allocation:
                     app.ReminderApp.read_payment_pdfs(owner,paths=[path])
                     owner.wait_window.assert_called_once()
                     self.assertFalse(owner._payment_import_running)
@@ -660,7 +660,8 @@ class RealTkAccessibilityTests(unittest.TestCase):
                     owner.wait_window.assert_not_called()
                     count=len(windows)
                     app.ReminderApp.read_payment_pdfs(owner,paths=[path],automatic=True)
-                    self.assertEqual(len(windows),count)
+                    self.assertGreater(len(windows),count)
+                    self.assertEqual(allocation.call_count,3)
                     owner.wait_window.assert_not_called()
                     with app.connect() as db:
                         self.assertEqual(db.execute('SELECT count(*) FROM invoices').fetchone()[0],0)
@@ -668,6 +669,73 @@ class RealTkAccessibilityTests(unittest.TestCase):
                 for window in windows:
                     if window.winfo_exists():window.destroy()
                 for handler in app.logger.handlers[:]:app.logger.removeHandler(handler);handler.close()
+
+    def test_payment_match_dialog_selection_cancel_source_change_and_paid_confirmation(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import Mock,patch
+        from payment_matching import PaymentMatcher
+        from payment_match_ui import PaymentMatchDialog
+        from test_payment_matching import bank_row,match_factory,add_invoice,DIGEST
+        from test_database import load_headless_app
+        from i18n import _,set_language
+        set_language('sv')
+        with tempfile.TemporaryDirectory() as folder:
+            app=load_headless_app(Path(folder));app.tk=tk;app.ttk=ttk
+            connect=match_factory(Path(folder)/'match.sqlite')
+            add_invoice(connect)
+            matcher=PaymentMatcher(connect)
+            window=self.track(tk.Toplevel(self.root));window.geometry('900x730')
+            unchanged=Mock(return_value=True);opened=Mock()
+            dialog=PaymentMatchDialog(window,matcher,bank_row(),DIGEST,Path(folder)/'Transaktioner_test.pdf','Example Active',_,
+                table_features=app.enable_treeview_features,open_path=opened,source_unchanged=unchanged)
+            window.update()
+            self.assertIsNotNone(dialog.expected)
+            self.assertIn('1250.00',dialog.details.get())
+            self.assertIn('2026-11-25',dialog.bank_label.cget('text'))
+            self.assertTrue(hasattr(dialog.tree,'_apply_column_order'))
+            with connect() as db:self.assertEqual(db.execute('SELECT paid FROM invoices').fetchone()[0],0)
+            with patch.object(dialog.messagebox,'askyesno',return_value=False):dialog.confirm()
+            self.assertIsNone(dialog.result)
+            unchanged.assert_not_called()
+            unchanged.return_value=False
+            with patch.object(dialog.messagebox,'askyesno',return_value=True),patch.object(dialog.messagebox,'showerror') as error:
+                dialog.confirm();error.assert_called_once()
+            with connect() as db:self.assertEqual(db.execute('SELECT paid FROM invoices').fetchone()[0],0)
+            unchanged.return_value=True
+            with patch.object(dialog.messagebox,'askyesno',return_value=True),patch.object(dialog.messagebox,'showerror') as error:
+                dialog.confirm();error.assert_not_called()
+            self.assertTrue(dialog.result['fully_paid'])
+            with connect() as db:self.assertEqual(db.execute('SELECT paid,paid_marked_source FROM invoices').fetchone(),(1250,'bank'))
+            for handler in app.logger.handlers[:]:app.logger.removeHandler(handler);handler.close()
+
+    def test_payment_match_dialog_ambiguity_and_explicit_other_invoice(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import Mock,patch
+        from payment_matching import PaymentMatcher
+        from payment_match_ui import PaymentMatchDialog
+        from test_payment_matching import bank_row,match_factory,add_invoice,DIGEST
+        from i18n import _,set_language
+        set_language('sv')
+        with tempfile.TemporaryDirectory() as folder:
+            connect=match_factory(Path(folder)/'match.sqlite')
+            add_invoice(connect);add_invoice(connect)
+            other=add_invoice(connect,number='7000')
+            matcher=PaymentMatcher(connect)
+            window=self.track(tk.Toplevel(self.root))
+            dialog=PaymentMatchDialog(window,matcher,bank_row(),DIGEST,'Transaktioner_test.pdf','Example Active',_,
+                table_features=Mock(),open_path=Mock(),source_unchanged=lambda:True)
+            self.assertIsNone(dialog.expected)
+            self.assertIn('disabled',dialog.confirm_button.state())
+            dialog.search.set('7000');dialog.reload()
+            self.assertEqual(dialog.expected['id'],other)
+            with patch.object(dialog.messagebox,'askyesno',return_value=True) as confirm:
+                dialog.confirm()
+            self.assertIn('VARNING',confirm.call_args.args[1])
+            with connect() as db:
+                self.assertEqual(db.execute('SELECT paid FROM invoices WHERE id=?',(other,)).fetchone()[0],1250)
+                self.assertEqual(db.execute("SELECT sum(paid) FROM invoices WHERE invoice_no='6585'").fetchone()[0],0)
 
     def test_main_layout_reserves_footer_and_real_ledger_scrollbars(self):
         AccessibleStyle(ttk.Style(self.root),tkfont).apply(1.0)

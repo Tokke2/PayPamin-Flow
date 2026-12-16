@@ -1,0 +1,107 @@
+"""Headless app flow: a recognized PDF still needs explicit allocation."""
+import copy
+from contextlib import ExitStack
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock,patch
+
+from payment_matching import PaymentMatcher,invoice_state
+from payment_templates import TemplateStore
+from payment_watch import ReadHistory
+from test_database import load_headless_app
+from test_payment_matching import bank_row
+
+
+class PaymentAllocationFlowTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.root=Path(self.temp.name)
+        self.app=load_headless_app(self.root);self.app.init_db()
+        self.addCleanup(self.cleanup)
+        self.row=bank_row()
+        self.path=self.root/'Transaktioner_example.pdf';self.path.write_bytes(b'synthetic intake mock')
+        with self.app.connect() as db:
+            db.execute("INSERT INTO invoices(customer,invoice_no,due_date,amount,currency,paid,created) VALUES('Example Customer','6585','2026-11-01',1250,'SEK',0,'2026-11-01')")
+        self.owner=SimpleNamespace(winfo_children=lambda:[],_single_instance=None,_new_toplevel=Mock(return_value=Mock()),
+                                   _prepare_modal_toplevel=Mock(),state=lambda:'normal',refresh=Mock())
+        self.stack=ExitStack();self.addCleanup(self.stack.close)
+        for name in ('Frame','Label','Button'):
+            self.stack.enter_context(patch.object(self.app.ttk,name,create=True))
+        self.stack.enter_context(patch.object(self.app,'ScrollableForm'))
+        self.error=self.stack.enter_context(patch.object(self.app.messagebox,'showerror',create=True))
+        self.read=self.stack.enter_context(patch('payment_import.import_payment_pdf',return_value=[self.row]))
+        self.dialog=self.stack.enter_context(patch.object(self.app.ReminderApp,'review_payment_match',return_value=None))
+
+    def cleanup(self):
+        for handler in self.app.logger.handlers[:]:self.app.logger.removeHandler(handler);handler.close()
+        self.temp.cleanup()
+
+    def scan(self,automatic=False):
+        self.app.ReminderApp.read_payment_pdfs(self.owner,paths=[self.path],automatic=automatic)
+        self.assertFalse(self.owner._payment_import_running)
+        self.error.assert_not_called()
+
+    def paid(self):
+        with self.app.connect() as db:return db.execute('SELECT paid FROM invoices').fetchone()[0]
+
+    def test_recognized_layout_never_pays_without_invoice_confirmation_and_cancel_retries(self):
+        self.scan();self.assertEqual(self.paid(),0)
+        self.dialog.assert_called_once()
+        self.scan(automatic=True)
+        self.assertEqual(self.dialog.call_count,2)
+        self.assertEqual(self.paid(),0)
+
+    def test_confirmed_payment_skips_duplicate_on_manual_and_automatic_rescan(self):
+        def approve(owner,matcher,path,row,digest):
+            expected=invoice_state(matcher.candidates(row)[0])
+            return matcher.apply(row,digest,expected)
+        self.dialog.side_effect=approve
+        self.scan();self.assertEqual(self.paid(),1250)
+        self.scan();self.assertEqual(self.dialog.call_count,1)
+        self.read.reset_mock()
+        self.scan(automatic=True)
+        self.read.assert_not_called()
+        self.assertEqual(self.paid(),1250)
+
+    def test_full_bank_payment_uses_existing_paid_status_and_safe_undo(self):
+        def approve(owner,matcher,path,row,digest):
+            return matcher.apply(row,digest,invoice_state(matcher.candidates(row)[0]))
+        self.dialog.side_effect=approve
+        self.scan()
+        with self.app.connect() as db:
+            saved=db.execute('SELECT * FROM invoices').fetchone()
+        self.assertEqual(self.app.next_stage(saved),'Avslutad')
+        self.owner.selected=lambda:saved
+        with patch.object(self.app.messagebox,'askyesno',create=True,return_value=True):
+            self.assertTrue(self.app.ReminderApp.undo_invoice_paid(self.owner))
+        self.assertEqual(self.paid(),0)
+        # Undo never erases bank evidence or permits silent rebooking on rescan.
+        self.scan()
+        self.assertEqual(self.dialog.call_count,1)
+        self.assertEqual(self.paid(),0)
+
+    def test_old_read_only_cache_cannot_hide_unallocated_payments(self):
+        digest=self.app.file_sha256(self.path)
+        store=TemplateStore(self.app.connect)
+        ReadHistory(self.app.connect).mark_read(digest,store.recognition_key())
+        self.scan(automatic=True)
+        self.dialog.assert_called_once()
+        self.assertEqual(self.paid(),0)
+
+    def test_foreign_payment_is_ignored_but_numeric_payment_still_requires_approval(self):
+        foreign=copy.deepcopy(self.row);foreign['record']=1;foreign['status']='ignored';foreign['values']['reference']='C26-100'
+        self.read.return_value=[foreign,self.row]
+        self.scan()
+        self.dialog.assert_called_once()
+        self.assertEqual(self.dialog.call_args.args[3]['values']['reference'],'6585')
+        self.assertEqual(self.paid(),0)
+
+    def test_changed_source_after_read_prevents_allocation_dialog(self):
+        def change(*args):
+            self.path.write_bytes(b'changed during read')
+            return [self.row]
+        self.read.side_effect=change
+        self.scan()
+        self.dialog.assert_not_called()
+        self.assertEqual(self.paid(),0)

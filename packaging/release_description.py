@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-13 grundmallar för betalningsunderlag från Handelsbanken följer med. Appen frågar fortfarande vid osäker, ofullständig eller tvetydig läsning. Endast bekräftade rättningar lär vidare; inga fakturor betalmarkeras automatiskt.
+Matcha inbetalningen mot en faktura i en tydlig granskningsdialog. När du bekräftar kopplingen registreras betalningen: full betalning avslutar fakturan, delbetalning lämnar resten öppet. Beständigt dubblettskydd förhindrar dubbelregistrering. Osäkra underlag kräver fortfarande granskning.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.
