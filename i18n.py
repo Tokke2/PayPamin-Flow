@@ -14,6 +14,7 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Aktivt företag": "Active company",
     "Skapa företagsprofil…": "Create company profile…",
     "Företagsprofil skapad": "Company profile created",
     "Skanna vald importmapp": "Scan selected import folder",

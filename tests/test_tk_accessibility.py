@@ -485,9 +485,20 @@ class RealTkAccessibilityTests(unittest.TestCase):
             window._update_button_idle_text=lambda:'Uppdatera appen'
             window._update_button_style=lambda:'TButton'
             window._defaults_summary_text=lambda:'Default reminder terms'
+            company=app.COMPANY_REGISTRY.create('Example Second')
+            window.start_company_switch=Mock(return_value=False)
             try:
                 with patch.object(app,'monitor_work_area',return_value=(0,0,1000,740)):
                     app.ReminderApp.build(window)
+                window.update()
+                self.assertEqual(str(window.company_selector.cget('state')),'readonly')
+                self.assertIn('Example Second',window.company_selector.cget('values'))
+                self.assertIn(str(app.IMPORT_DIR),window.company_import_label.cget('text'))
+                window.company_selector.current(1)
+                window.company_selector.event_generate('<<ComboboxSelected>>')
+                window.update()
+                window.start_company_switch.assert_called_once_with(company.id)
+                self.assertEqual(window.company_selector.current(),0)
                 for width,height in ((1100,800),(940,700)):
                     window.geometry(f'{width}x{height}+10+10');window.update()
                     self.assertGreater(window.tree.winfo_height(),80)

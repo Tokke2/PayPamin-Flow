@@ -3250,6 +3250,40 @@ class ReminderApp(tk.Tk):
         name=COMPANY_REGISTRY.current(CURRENT_COMPANY.id).name
         return _(name) if name==DEFAULT_NAME else name
 
+    def _refresh_company_selector(self):
+        combo=getattr(self,'company_selector',None)
+        if combo is None:return
+        profiles=COMPANY_REGISTRY.profiles()
+        self._header_company_profiles=profiles
+        combo.configure(values=[_(p.name) if p.name==DEFAULT_NAME else p.name for p in profiles])
+        combo.current(next(i for i,p in enumerate(profiles) if p.id==CURRENT_COMPANY.id))
+        # This path always describes the running process, never a pending choice.
+        self.company_import_label.configure(text=_('Importmapp: {path}',path=IMPORT_DIR))
+
+    def _select_header_company(self,event=None):
+        index=self.company_selector.current()
+        profiles=self._header_company_profiles
+        identity=profiles[index].id if 0<=index<len(profiles) else CURRENT_COMPANY.id
+        # Cancelled, blocked and failed switches must not show an inactive name
+        # above the old company's ledger. Commit selection only in the new UI.
+        ReminderApp._refresh_company_selector(self)
+        if identity!=CURRENT_COMPANY.id:
+            self.start_company_switch(identity)
+
+    def _build_company_selector(self,parent,space):
+        parent.grid_columnconfigure(1,weight=1)
+        self.company_label=ttk.Label(parent,text=_('Aktivt företag'),style='CardHeading.TLabel')
+        self.company_label.grid(row=0,column=0,sticky='w',padx=(0,space.gap))
+        self.company_selector=ttk.Combobox(parent,state='readonly',width=28,
+            postcommand=lambda:ReminderApp._refresh_company_selector(self))
+        self.company_selector.grid(row=0,column=1,sticky='ew')
+        self.company_selector.bind('<<ComboboxSelected>>',lambda e:ReminderApp._select_header_company(self,e))
+        ttk.Button(parent,text=_('Företagsprofiler…'),command=self.company_profiles).grid(row=0,column=2,sticky='e',padx=(space.gap,0))
+        self.company_import_label=ttk.Label(parent,style='CardSub.TLabel',wraplength=480,justify='left')
+        self.company_import_label.grid(row=1,column=0,columnspan=3,sticky='ew',pady=(space.row,0))
+        self.company_import_label.bind('<Configure>',lambda e:self.company_import_label.configure(wraplength=max(120,e.width)))
+        ReminderApp._refresh_company_selector(self)
+
     def _company_handoff_waiting(self):
         instance=getattr(self,'_single_instance',None)
         return instance is not None and not instance.owned
@@ -3307,6 +3341,7 @@ class ReminderApp(tk.Tk):
                 paths=COMPANY_REGISTRY.paths(profile.id,APP_FOLDER,getattr(sys,'frozen',False))
                 for directory in (paths.import_dir,paths.export_dir,paths.svg_dir):directory.mkdir(parents=True,exist_ok=True)
                 reload(profile.id)
+                ReminderApp._refresh_company_selector(self)
                 log_activity('company','created','completed',company_id=profile.id)
                 messagebox.showinfo(_('Företagsprofil skapad'),company_import_instructions(profile.name,paths.import_dir),parent=w)
             except Exception as exc:
@@ -3320,7 +3355,7 @@ class ReminderApp(tk.Tk):
             try:
                 COMPANY_REGISTRY.rename(profile.id,name);reload(profile.id)
                 self.title(f'{APP_NAME} · {self.active_company_name()}')
-                self.company_label.configure(text=_('Aktivt företag: {name}',name=self.active_company_name()))
+                ReminderApp._refresh_company_selector(self)
             except Exception as exc:
                 logger.exception('Could not rename company profile')
                 messagebox.showerror(_('Företagsprofiler'),str(exc),parent=w)
@@ -5156,10 +5191,7 @@ class ReminderApp(tk.Tk):
         ttk.Button(header_actions,text=_('Inställningar'),command=self.settings).pack(side='right')
         company_host=ttk.Frame(self,padding=(space.page,0,space.page,space.section));company_host.pack(fill='x')
         company_bar=ttk.Frame(company_host,padding=(space.gap,space.row),style='Card.TFrame');company_bar.pack(fill='x')
-        self.company_label=ttk.Label(company_bar,text=_('Aktivt företag: {name}',name=self.active_company_name()),style='CardHeading.TLabel',wraplength=480)
-        self.company_label.pack(side='left',fill='x',expand=True)
-        self.company_label.bind('<Configure>',lambda e:self.company_label.configure(wraplength=max(120,e.width)))
-        ttk.Button(company_bar,text=_('Företagsprofiler…'),command=self.company_profiles).pack(side='right')
+        ReminderApp._build_company_selector(self,company_bar,space)
         # A hairline under the brand band separates it from the work without
         # boxing the window in.
         ttk.Separator(self).pack(fill='x')

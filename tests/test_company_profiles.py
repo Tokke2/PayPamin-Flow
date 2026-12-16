@@ -135,6 +135,56 @@ class CompanyImportGuidanceTests(unittest.TestCase):
         manager.destroy.assert_not_called()
 
 
+class HeaderCompanySelectorTests(unittest.TestCase):
+    setUp = CompanyImportGuidanceTests.setUp
+    class Combo:
+        def __init__(self):self.index=0;self.options={}
+        def configure(self,**options):self.options.update(options)
+        def current(self,index=None):
+            if index is not None:self.index=index
+            return self.index
+
+    def owner(self):
+        return SimpleNamespace(company_selector=self.Combo(),company_import_label=Mock(),start_company_switch=Mock(return_value=False))
+
+    def test_refresh_lists_new_and_renamed_companies_without_activating_them(self):
+        owner=self.owner()
+        company=self.app.COMPANY_REGISTRY.create('Example Second')
+        self.app.ReminderApp._refresh_company_selector(owner)
+        self.assertIn('Example Second',owner.company_selector.options['values'])
+        self.app.COMPANY_REGISTRY.rename(company.id,'Example Renamed')
+        self.app.ReminderApp._refresh_company_selector(owner)
+        self.assertIn('Example Renamed',owner.company_selector.options['values'])
+        self.assertNotIn('Example Second',owner.company_selector.options['values'])
+        self.assertEqual(owner._header_company_profiles[owner.company_selector.current()].id,self.app.CURRENT_COMPANY.id)
+        owner.company_import_label.configure.assert_called_with(text=self.app._('Importmapp: {path}',path=self.app.IMPORT_DIR))
+
+    def test_selection_uses_id_and_restores_active_name_before_safe_switch(self):
+        owner=self.owner()
+        company=self.app.COMPANY_REGISTRY.create('Example Second')
+        self.app.ReminderApp._refresh_company_selector(owner)
+        before=self.app.IMPORT_DIR
+        for started in (False,True):
+            owner.company_selector.current(1)
+            def switch(identity):
+                self.assertEqual(identity,company.id)
+                self.assertEqual(owner._header_company_profiles[owner.company_selector.current()].id,self.app.CURRENT_COMPANY.id)
+                return started
+            owner.start_company_switch.side_effect=switch
+            self.app.ReminderApp._select_header_company(owner)
+        self.assertEqual(owner.start_company_switch.call_count,2)
+        self.assertEqual(self.app.IMPORT_DIR,before)
+        self.assertEqual(self.app.COMPANY_REGISTRY.current().id,self.app.CURRENT_COMPANY.id)
+
+    def test_current_or_invalid_selection_does_not_restart(self):
+        owner=self.owner()
+        self.app.ReminderApp._refresh_company_selector(owner)
+        for index in (0,-1,100):
+            owner.company_selector.current(index)
+            self.app.ReminderApp._select_header_company(owner)
+        owner.start_company_switch.assert_not_called()
+
+
 class CompanyDataIsolationTests(unittest.TestCase):
     def test_real_databases_settings_invoices_journals_and_monitors_remain_separate(self):
         with tempfile.TemporaryDirectory() as folder:

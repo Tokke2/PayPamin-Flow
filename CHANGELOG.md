@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.35
+
+- Switch companies from a read-only dropdown in the main window. Refresh the list after creation/rename and when opened; keep the actual running company selected until a safe process handoff succeeds. Existing edit/import/update guards remain in force.
+- Show the active company’s import folder below the selector. Each company retains its isolated import folder, database, history and settings; no files are moved or copied.
+
 ## 0.7.34
 
 - Make company creation explicit in the File menu and company manager. Guide PDF export from accounting software to the selected company folder; offer opening and scanning with a required safe company switch for inactive profiles.

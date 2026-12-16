@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Tydligt skapande av företagsprofiler, guide för fakturaexport till rätt importmapp och skanning med säkert företagsbyte. Rättad hantering av äldre journalposter och stabila upprepade PDF-uppdelningar.
+Byt företagsprofil via en rullista direkt i huvudfönstret. Aktivt företags egen importmapp visas under listan. Företagens fakturor, historik och inställningar hålls åtskilda med säkert företagsbyte.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.
