@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.39
+
+- Restrict payment intake to top-level Transaktioner*.pdf files (case-insensitive); ignore other filenames before PDF parsing. Existing C/IF per-payment exclusions and reviewed template learning remain unchanged.
+- Add visible Choose payment folder and Scan payment folder buttons. Save the fixed folder and automatic-scan opt-in per company, separate from invoice import; provide a menu action to disable automatic scanning without forgetting the folder.
+- Scan at 08:00 and 20:00 local time while running, coalescing missed slots after sleep/restart and deferring while busy. A clock watchdog does not scan the directory between due slots. Cache confirmed content hashes per template revision; cancelled/failed reads stay pending. No payment balances are changed.
+
 ## 0.7.38
 
 - Add payment PDF intake (selected files or a manually scanned, company-specific folder). Unknown/ambiguous layouts open the template editor; cancellation leaves the file unconfirmed. Only explicit human confirmation trains exact static-text/geometry recognition. Changed templates invalidate old examples; recognition is isolated per company and bounded.

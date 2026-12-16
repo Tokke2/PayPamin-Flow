@@ -3240,6 +3240,7 @@ class ReminderApp(tk.Tk):
         # One catch-up check if today's midnight run was missed while closed.
         self.after(2000,self._run_scheduled_update_check)
         self.after(1500,self._run_scheduled_import_scan)
+        self.after(5500,self._run_scheduled_payment_scan)
         self.after(2500,self._run_scheduled_error_log_refresh)
         self.after(3000,self._run_scheduled_cache_cleanup)
         self.after(4000,self._run_scheduled_journal_backup)
@@ -3284,10 +3285,12 @@ class ReminderApp(tk.Tk):
         self.company_import_label.bind('<Configure>',lambda e:self.company_import_label.configure(wraplength=max(120,e.width)))
         # Direct children of the card: these essential actions never depend on
         # an overflow menu or a separate profile-management dialogue.
-        self.open_company_import_button=ttk.Button(parent,text=_('Öppna importmapp'),command=self.open_import_folder)
-        self.open_company_import_button.grid(row=2,column=0,sticky='w',pady=(space.row,0),padx=(0,space.gap))
-        self.scan_company_import_button=ttk.Button(parent,text=_('Skanna importmapp'),command=self.scan_import_folder,style='Accent.TButton')
-        self.scan_company_import_button.grid(row=2,column=1,columnspan=2,sticky='w',pady=(space.row,0))
+        actions=ttk.Frame(parent);actions.grid(row=2,column=0,columnspan=3,sticky='ew',pady=(space.row,0))
+        self.open_company_import_button=ttk.Button(actions,text=_('Öppna importmapp'),command=self.open_import_folder)
+        self.scan_company_import_button=ttk.Button(actions,text=_('Skanna importmapp'),command=self.scan_import_folder,style='Accent.TButton')
+        self.payment_folder_button=ttk.Button(actions,text=_('Välj betalningsmapp…'),command=self.configure_payment_folder)
+        self.payment_scan_button=ttk.Button(actions,text=_('Skanna betalningsmapp'),command=lambda:self.read_payment_pdfs(folder=True))
+        self._company_folder_actions=ResponsiveActions(actions,(self.open_company_import_button,self.scan_company_import_button,self.payment_folder_button,self.payment_scan_button),ttk.Frame,gap=space.gap,row_gap=space.row)
         ReminderApp._refresh_company_selector(self)
 
     def _company_handoff_waiting(self):
@@ -3326,46 +3329,100 @@ class ReminderApp(tk.Tk):
             if window is not None and window.winfo_exists():window.destroy()
             messagebox.showerror(_('Betalningsmallar'),str(exc),parent=self)
 
-    def read_payment_pdfs(self,paths=None,folder=False):
+    def configure_payment_folder(self):
+        """Explicitly opt this company into twice-daily payment folder scans."""
+        if ReminderApp._company_switch_blocked(self):return False
+        directory=filedialog.askdirectory(parent=self,title=_('Välj betalningsmapp…'),initialdir=setting('payment_import_dir') or str(IMPORT_DIR.parent))
+        if not directory:return False
+        try:
+            path=Path(directory).resolve(strict=True)
+            if not path.is_dir():raise ValueError(_('Välj en befintlig mapp.'))
+            if path==IMPORT_DIR.resolve():raise ValueError(_('Välj en separat betalningsmapp, inte fakturornas importmapp.'))
+            from payment_watch import latest_slot
+            with connect() as db:
+                db.executemany('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)',(
+                    ('payment_import_dir',str(path)),('payment_last_auto_slot',latest_slot()),('payment_watch_enabled','1')))
+            invalidate_settings_cache()
+            messagebox.showinfo(_('Betalningsmapp sparad'),_('Mapp: {path}\nEndast Transaktioner*.pdf läses. Automatisk skanning kl. 08:00 och 20:00 lokal tid när appen körs. Använd Skanna betalningsmapp för att läsa nu. Inga fakturor betalmarkeras.',path=path),parent=self)
+            return True
+        except Exception as exc:
+            logger.exception('Could not configure payment folder')
+            messagebox.showerror(_('Betalningsmallar'),str(exc),parent=self)
+            return False
+
+    def disable_payment_watch(self):
+        set_setting('payment_watch_enabled','0')
+        messagebox.showinfo(_('Betalningsmallar'),_('Automatisk betalningsskanning är avstängd. Den sparade mappen kan fortfarande skannas manuellt.'),parent=self)
+
+    def _run_scheduled_payment_scan(self):
+        from payment_watch import due_slot,next_scan_delay_ms,CLOCK_WATCHDOG_MS
+        if not ui_is_alive(self):return
+        try:
+            busy=ReminderApp._company_switch_blocked(self) or ReminderApp._company_handoff_waiting(self)
+            if setting('payment_watch_enabled')=='1' and setting('payment_import_dir') and not busy and getattr(self,'_python_addons_ready',False):
+                slot=due_slot(setting('payment_last_auto_slot'))
+                if slot:
+                    # Persist the attempt before entering nested modal event loops.
+                    # A failure stays logged and can be retried manually, not in
+                    # a tight loop. Missed slots collapse into this one attempt.
+                    set_setting('payment_last_auto_slot',slot)
+                    self.read_payment_pdfs(folder=True,automatic=True)
+        except Exception:
+            logger.exception('Scheduled payment scan failed')
+        if not ui_is_alive(self):return
+        try:self.after(min(next_scan_delay_ms(),CLOCK_WATCHDOG_MS),self._run_scheduled_payment_scan)
+        except tk.TclError:report_fault()
+
+    def read_payment_pdfs(self,paths=None,folder=False,automatic=False):
         """Read-only intake: auto reuse confirmed templates, review uncertainty."""
         if ReminderApp._company_switch_blocked(self) or ReminderApp._company_handoff_waiting(self):
-            messagebox.showinfo(_('Betalningsmallar'),_('Stäng öppna dialoger och vänta tills pågående arbete är klart före betalningsinläsning.'),parent=self)
+            if not automatic:messagebox.showinfo(_('Betalningsmallar'),_('Stäng öppna dialoger och vänta tills pågående arbete är klart före betalningsinläsning.'),parent=self)
             return
+        from payment_watch import payment_pdfs,is_payment_filename,ReadHistory
         if paths is None:
             if folder:
-                directory=filedialog.askdirectory(parent=self,title=_('Skanna betalningsmapp…'),initialdir=setting('payment_import_dir') or str(IMPORT_DIR.parent))
-                if not directory:return
-                if Path(directory).resolve()==IMPORT_DIR.resolve():
-                    messagebox.showerror(_('Betalningsmallar'),_('Välj en separat betalningsmapp, inte fakturornas importmapp.'),parent=self);return
-                set_setting('payment_import_dir',directory)
+                directory=setting('payment_import_dir')
+                if not directory:
+                    if automatic or not self.configure_payment_folder():return
+                    directory=setting('payment_import_dir')
                 try:
-                    paths=iter_import_pdfs(Path(directory))
-                except OSError as exc:
+                    if Path(directory).resolve()==IMPORT_DIR.resolve():
+                        raise ValueError(_('Välj en separat betalningsmapp, inte fakturornas importmapp.'))
+                    paths=payment_pdfs(directory)
+                except Exception as exc:
                     logger.exception('Could not scan payment folder')
-                    messagebox.showerror(_('Betalningsmallar'),str(exc),parent=self);return
-                if not paths:
-                    messagebox.showinfo(_('Betalningsmallar'),_('Inga PDF-filer hittades i betalningsmappen.'),parent=self)
+                    if not automatic:messagebox.showerror(_('Betalningsmallar'),str(exc),parent=self)
+                    return
             else:
                 paths=filedialog.askopenfilenames(parent=self,title=_('Läs betalnings-PDF…'),filetypes=[('PDF','*.pdf')])
-        if not paths:return
+                if not paths:return
+        paths=[Path(p) for p in paths if is_payment_filename(p)]
+        if not paths:
+            if not automatic:messagebox.showinfo(_('Betalningsmallar'),_('Inga Transaktioner*.pdf hittades. Andra filnamn ignoreras.'),parent=self)
+            return
         self._payment_import_running=True
         reports=[]
         try:
             from payment_templates import TemplateStore
             from payment_import import import_payment_pdf
             store=TemplateStore(connect)
+            history=ReadHistory(connect)
             def review(path):
                 confirmed=[]
+                if automatic and self.state()=='withdrawn':self.deiconify()
                 window=self.payment_templates(path=path,on_confirm=lambda rows:confirmed.extend(rows))
                 if window is not None:self.wait_window(window)
                 return confirmed or None
             for path in paths:
                 if not ui_is_alive(self):break
                 try:
+                    digest=file_sha256(path)
+                    if automatic and history.seen(digest,store.recognition_key()):continue
                     rows=import_payment_pdf(path,store,review)
                     if rows is None:
                         reports.append(_('{file}: inte bekräftad, kvar för granskning.',file=Path(path).name))
                         continue
+                    if digest==file_sha256(path):history.mark_read(digest,store.recognition_key())
                     for row in rows:
                         status=_('Ignorerad – C/IF, annat system') if row['status']=='ignored' else _('Fortnox – avläst, inte betalmarkerad')
                         reports.append(_('{file} · sida {page} · betalning {record}: {reference} · {amount} · {status}',file=Path(path).name,page=row['page']+1,record=row['record']+1,reference=row['values'].get('reference',''),amount=row['values'].get('amount',''),status=status))
@@ -3373,7 +3430,8 @@ class ReminderApp(tk.Tk):
                 except Exception as exc:
                     logger.exception('Payment PDF intake failed')
                     reports.append(_('{file}: fel – {error}',file=Path(path).name,error=exc))
-            if not ui_is_alive(self):return
+            if not ui_is_alive(self) or (automatic and not reports):return
+            if automatic and self.state()=='withdrawn':self.deiconify()
             window=self._new_toplevel(_('Resultat av betalningsläsning'))
             footer=ttk.Frame(window,padding=8);footer.pack(side='bottom',fill='x')
             ttk.Button(footer,text=_('Stäng'),command=window.destroy).pack(anchor='e')
@@ -5242,7 +5300,9 @@ class ReminderApp(tk.Tk):
         file_menu.add_command(label=_('Företagsprofiler…'),command=self.company_profiles)
         file_menu.add_command(label=_('Betalningsmallar…'),command=self.payment_templates)
         file_menu.add_command(label=_('Läs betalnings-PDF…'),command=self.read_payment_pdfs)
-        file_menu.add_command(label=_('Skanna betalningsmapp…'),command=lambda:self.read_payment_pdfs(folder=True))
+        file_menu.add_command(label=_('Välj betalningsmapp…'),command=self.configure_payment_folder)
+        file_menu.add_command(label=_('Skanna betalningsmapp'),command=lambda:self.read_payment_pdfs(folder=True))
+        file_menu.add_command(label=_('Stäng av automatisk betalningsskanning'),command=self.disable_payment_watch)
         file_menu.add_command(label=_('Papperskorg'),command=self.show_trash)
         file_menu.add_separator()
         file_menu.add_command(label=_('Dölj i systemfältet'),command=self.hide_to_tray)

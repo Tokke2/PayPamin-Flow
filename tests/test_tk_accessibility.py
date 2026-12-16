@@ -551,7 +551,7 @@ class RealTkAccessibilityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             app=load_headless_app(Path(folder));app.tk=tk;app.ttk=ttk;app.tkfont=tkfont
             app.init_db();app.set_language('sv')
-            path=Path(folder)/'mixed.pdf'
+            path=Path(folder)/'Transaktioner_mixed.pdf'
             with bank_document() as doc:doc.save(path)
             windows=[]
             def new_window(title):
@@ -583,6 +583,10 @@ class RealTkAccessibilityTests(unittest.TestCase):
                         if window.winfo_exists():window.destroy()
                     owner.wait_window.reset_mock()
                     app.ReminderApp.read_payment_pdfs(owner,paths=[path])
+                    owner.wait_window.assert_not_called()
+                    count=len(windows)
+                    app.ReminderApp.read_payment_pdfs(owner,paths=[path],automatic=True)
+                    self.assertEqual(len(windows),count)
                     owner.wait_window.assert_not_called()
                     with app.connect() as db:
                         self.assertEqual(db.execute('SELECT count(*) FROM invoices').fetchone()[0],0)
@@ -623,6 +627,8 @@ class RealTkAccessibilityTests(unittest.TestCase):
             window.company_profiles=Mock()
             window.open_import_folder=Mock()
             window.scan_import_folder=Mock()
+            window.configure_payment_folder=Mock()
+            window.read_payment_pdfs=Mock()
             try:
                 with patch.object(app,'monitor_work_area',return_value=(0,0,1000,740)):
                     app.ReminderApp.build(window)
@@ -638,7 +644,7 @@ class RealTkAccessibilityTests(unittest.TestCase):
                 for width,height in ((1100,800),(940,700)):
                     window.geometry(f'{width}x{height}+10+10');window.update()
                     self.assertGreater(window.tree.winfo_height(),80)
-                    for button in (window.open_company_import_button,window.scan_company_import_button):
+                    for button in (window.open_company_import_button,window.scan_company_import_button,window.payment_folder_button,window.payment_scan_button):
                         self.assertTrue(button.winfo_ismapped())
                         self.assertIn(button,prepare_focus_tree(window))
                         self.assertGreater(button.winfo_width(),1)
@@ -647,6 +653,8 @@ class RealTkAccessibilityTests(unittest.TestCase):
                     if width==1100:
                         window.open_company_import_button.invoke();window.open_import_folder.assert_called_once_with()
                         window.scan_company_import_button.invoke();window.scan_import_folder.assert_called_once_with()
+                        window.payment_folder_button.invoke();window.configure_payment_folder.assert_called_once_with()
+                        window.payment_scan_button.invoke();window.read_payment_pdfs.assert_called_once_with(folder=True)
                     menu_buttons=[w for w in window.winfo_children() for w in w.winfo_children() if isinstance(w,ttk.Menubutton)]
                     self.assertTrue(any(w.cget('text')=='Fler åtgärder' for w in menu_buttons))
                     more=next(w for w in menu_buttons if w.cget('text')=='Fler åtgärder')

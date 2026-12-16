@@ -14,6 +14,15 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Välj betalningsmapp…": "Choose payment folder…",
+    "Skanna betalningsmapp": "Scan payment folder",
+    "Betalningsmapp sparad": "Payment folder saved",
+    "Mapp: {path}\nEndast Transaktioner*.pdf läses. Automatisk skanning kl. 08:00 och 20:00 lokal tid när appen körs. Använd Skanna betalningsmapp för att läsa nu. Inga fakturor betalmarkeras.": "Folder: {path}\nOnly Transaktioner*.pdf files are read. Automatic scans run at 08:00 and 20:00 local time while the app is running. Use Scan payment folder to read now. No invoices are marked paid.",
+    "Automatisk betalningsskanning är avstängd. Den sparade mappen kan fortfarande skannas manuellt.": "Automatic payment scanning is disabled. The saved folder can still be scanned manually.",
+    "Stäng av automatisk betalningsskanning": "Disable automatic payment scanning",
+    "Välj en befintlig mapp.": "Choose an existing folder.",
+    "Inga Transaktioner*.pdf hittades. Andra filnamn ignoreras.": "No Transaktioner*.pdf files were found. Other filenames are ignored.",
+
     "Inga PDF-filer hittades i betalningsmappen.": "No PDF files were found in the payment folder.",
     "Markera en entydig referens och belopp för varje betalning. Oklara referenser måste rättas före inlärning.": "Select an unambiguous reference and amount for each payment. Unclear references must be corrected before learning.",
     "Det saknas fasta kännetecken utanför rutorna. Markera bara värdena, inte hela sidan.": "No stable identifying text remains outside the boxes. Select just the values, not the entire page.",

@@ -101,6 +101,9 @@ def import_payment_pdf(path, store, review):
     review(path) returns confirmed rows or None on cancel. It is deliberately
     not treated as a training signal: only the editor's confirm action learns.
     """
+    from payment_watch import is_payment_filename
+    if not is_payment_filename(path):
+        return []
     import fitz
     with fitz.open(path) as document:
         if document.needs_pass or not document.is_pdf or not len(document):

@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Läs betalnings-PDF:er med automatisk mallgranskning vid osäkerhet. Bekräftade mallar lärs per företag. C/IF-årsreferenser ignoreras per betalning, inte per fil. Resultatet är en läsrapport; automatisk betalmarkering och mappbevakning ingår inte.
+Välj en fast betalningsmapp per företag och skanna med knapp eller automatiskt kl. 08 och 20 lokal tid när appen körs. Endast Transaktioner*.pdf läses. Bekräftade oförändrade filer hoppas över automatiskt; osäkra underlag öppnar mallgranskningen. Ingen automatisk betalmarkering.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.

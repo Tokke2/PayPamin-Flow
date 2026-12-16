@@ -165,6 +165,6 @@ class PaymentTemplateTests(unittest.TestCase):
         self.assertEqual(self.document.tobytes(no_new_id=True),before)
 
     def test_modules_ship_in_required_update_package(self):
-        for name in ('payment_templates.py','payment_template_ui.py'):
+        for name in ('payment_templates.py','payment_template_ui.py','payment_watch.py'):
             self.assertIn(name,PYTHON_PACKAGE_REQUIRED_FILES)
         self.assertIn('ignore',FIELDS)

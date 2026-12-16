@@ -112,6 +112,14 @@ class TemplateStore:
             db.execute('DELETE FROM payment_pdf_templates WHERE id=?', (identity,))
 
 
+    def recognition_key(self):
+        """Invalidate cached reads after any saved rule or evidence changes."""
+        import hashlib
+        with self.connect() as db:
+            templates=[tuple(row) for row in db.execute('SELECT id,name,layout FROM payment_pdf_templates ORDER BY id')]
+            examples=[tuple(row) for row in db.execute('SELECT template_id,signature FROM payment_template_examples ORDER BY template_id,signature')]
+        return hashlib.sha256(json.dumps([templates,examples],ensure_ascii=False).encode('utf-8')).hexdigest()
+
     def learn(self, identity, document):
         """Called only after explicit human confirmation in the import editor."""
         from payment_import import confirmed_reading

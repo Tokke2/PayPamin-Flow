@@ -4,7 +4,7 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import fitz
 
@@ -42,8 +42,14 @@ class PaymentImportTests(unittest.TestCase):
         self.doc=bank_document();self.addCleanup(self.doc.close)
         self.layout=bank_layout()
         self.identity=self.store.save(None,'Example bank',self.layout)
-        self.path=Path(self.temp.name)/'IF26_filename_does_not_exclude_the_file.pdf'
+        self.path=Path(self.temp.name)/'Transaktioner_IF26_filename_does_not_exclude_the_file.pdf'
         self.doc.save(self.path)
+
+    def test_nonmatching_filename_is_ignored_before_parsing_or_review(self):
+        review=Mock()
+        with patch('fitz.open') as opened:
+            self.assertEqual(import_payment_pdf(Path(self.temp.name)/'Other.pdf',self.store,review),[])
+        opened.assert_not_called();review.assert_not_called()
 
     def test_reference_rules_all_years_and_ascii_numeric_fortnox(self):
         for text in ('C26','IF26','C25-120','IF27/123','C99100','if00123',' c26 '):
