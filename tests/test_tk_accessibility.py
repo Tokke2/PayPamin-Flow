@@ -362,7 +362,7 @@ class RealTkAccessibilityTests(unittest.TestCase):
                                     start_company_switch=Mock(), company_label=Mock(), title=Mock())
             owner.active_company_name = MethodType(app.ReminderApp.active_company_name, owner)
             try:
-                with patch.object(app.simpledialog, 'askstring', create=True, return_value='Example Second'), patch.object(app, 'open_path') as opened, patch.object(app.messagebox,'showinfo') as guide:
+                with patch.object(app.simpledialog, 'askstring', create=True, return_value='Example Second'), patch.object(app, 'open_path') as opened, patch.object(app.messagebox,'showinfo',create=True) as guide:
                     app.ReminderApp.company_profiles(owner)
                     window = owner._company_manager
                     window.update()
