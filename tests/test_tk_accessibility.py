@@ -632,7 +632,7 @@ class RealTkAccessibilityTests(unittest.TestCase):
                 window=self.track(tk.Toplevel(self.root));windows.append(window)
                 window.title(title);return window
             owner=SimpleNamespace(winfo_children=lambda:[],_new_toplevel=new_window,_px=lambda n:n,
-                                  _prepare_modal_toplevel=Mock(),_single_instance=None)
+                                  _prepare_modal_toplevel=Mock(),_single_instance=None,state=lambda:'normal')
             owner.payment_templates=MethodType(app.ReminderApp.payment_templates,owner)
             def confirm(window):
                 self.assertTrue(owner._payment_import_running)
