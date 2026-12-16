@@ -48,7 +48,7 @@ class PaymentTemplateTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.connect = factory(Path(self.temp.name)/'first.sqlite')
-        self.store = TemplateStore(self.connect)
+        self.store = TemplateStore(self.connect,seed_defaults=False)
         self.document = example_document()
         self.addCleanup(self.document.close)
         self.layout = {'format':1, 'ignored_pages':[], 'zones':[
@@ -105,7 +105,7 @@ class PaymentTemplateTests(unittest.TestCase):
 
     def test_company_local_roundtrip_rename_delete_and_duplicate_protection(self):
         identity = self.store.save(None,'Bank Example',self.layout)
-        other = TemplateStore(factory(Path(self.temp.name)/'second.sqlite'))
+        other = TemplateStore(factory(Path(self.temp.name)/'second.sqlite'),seed_defaults=False)
         self.assertEqual(other.list(),[])
         self.assertEqual(self.store.load(identity),('Bank Example',self.layout))
         with self.assertRaises(ValueError):
@@ -123,7 +123,7 @@ class PaymentTemplateTests(unittest.TestCase):
 
     def test_more_than_ten_named_templates_persist_and_remain_editable(self):
         identities=[self.store.save(None,f'Bank {number:02d}',self.layout) for number in range(15)]
-        reopened=TemplateStore(self.connect)
+        reopened=TemplateStore(self.connect,seed_defaults=False)
         self.assertEqual(len(reopened.list()),15)
         for identity in identities:
             self.assertEqual(reopened.load(identity)[1],self.layout)

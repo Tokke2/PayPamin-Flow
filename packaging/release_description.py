@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Välj en egen SVG-logotyp i företagsprofilen. Aktivt företags logotyp och namn följer med på varje sida när reskontran skrivs ut eller exporteras till PDF. Logotyperna kopieras säkert per företag och ingår i säkerhetskopior.
+13 grundmallar för betalningsunderlag från Handelsbanken följer med. Appen frågar fortfarande vid osäker, ofullständig eller tvetydig läsning. Endast bekräftade rättningar lär vidare; inga fakturor betalmarkeras automatiskt.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.

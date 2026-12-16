@@ -502,7 +502,7 @@ class RealTkAccessibilityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/'synthetic.pdf'
             with example_document() as doc:doc.save(path)
-            store=TemplateStore(factory(Path(folder)/'company.sqlite'))
+            store=TemplateStore(factory(Path(folder)/'company.sqlite'),seed_defaults=False)
             window=self.track(tk.Toplevel(self.root))
             window.geometry('1000x740+10+10')
             editor=PaymentTemplateEditor(window,store,_)
@@ -567,7 +567,7 @@ class RealTkAccessibilityTests(unittest.TestCase):
             path=Path(folder)/'Transaktioner_zoom.pdf'
             with bank_document() as doc:doc.save(path)
             window=self.track(tk.Toplevel(self.root));window.geometry('1000x740+10+10')
-            editor=PaymentTemplateEditor(window,TemplateStore(factory(Path(folder)/'company.sqlite')),_)
+            editor=PaymentTemplateEditor(window,TemplateStore(factory(Path(folder)/'company.sqlite'),seed_defaults=False),_)
             window.update()
             with patch.object(editor.messagebox,'showerror') as error,patch.object(editor.messagebox,'askyesno',return_value=True):
                 editor.load_pdf(path);window.update();editor.fit_page()

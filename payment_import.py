@@ -9,6 +9,7 @@ import hashlib
 import json
 import re
 from decimal import Decimal
+from datetime import date
 
 from payment_templates import preview_page, validate_layout
 from i18n import _
@@ -34,6 +35,18 @@ def readable_amount(value):
     return Decimal(number)>0
 
 
+def readable_date(value):
+    """Require one valid ISO payment date, never silently accept a missing date."""
+    text=str(value or '').strip()
+    if not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}',text):
+        return False
+    try:
+        date.fromisoformat(text)
+    except ValueError:
+        return False  # invalid user data is a review result, not a runtime fault
+    return True
+
+
 def read_document(document, layout):
     layout = validate_layout(layout)
     keys = sorted({(zone['page'],zone.get('record',0)) for zone in layout['zones'] if zone['field'] != 'ignore'})
@@ -44,7 +57,7 @@ def read_document(document, layout):
         if page in layout['ignored_pages']:
             continue
         status = reference_kind(values.get('reference',''))
-        if status == 'fortnox' and not readable_amount(values.get('amount','')):
+        if status == 'fortnox' and (not readable_amount(values.get('amount','')) or not readable_date(values.get('date',''))):
             status = 'review'
         rows.append({'page':page,'record':record,'values':values,'status':status})
     return rows
@@ -88,7 +101,7 @@ def confirmed_reading(document, layout):
     """Validate before saving over any existing human-confirmed template."""
     rows=read_document(document,layout)
     if not ready_to_reuse(rows):
-        raise ValueError(_('Markera en entydig referens och belopp för varje betalning. Oklara referenser måste rättas före inlärning.'))
+        raise ValueError(_('Markera en entydig referens, belopp och giltigt betalningsdatum för varje betalning. Oklara referenser måste rättas före inlärning.'))
     signature=document_signature(document,layout)
     if signature is None:
         raise ValueError(_('Det saknas fasta kännetecken utanför rutorna. Markera bara värdena, inte hela sidan.'))

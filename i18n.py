@@ -14,6 +14,7 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Markera en entydig referens, belopp och giltigt betalningsdatum för varje betalning. Oklara referenser måste rättas före inlärning.": "Select an unambiguous reference, amount and valid payment date for each payment. Unclear references must be corrected before learning.",
     "Företagets logotyp på reskontran": "Company logo on the ledger",
     "SVG-logotyp vald: {path}": "SVG logo selected: {path}",
     "Ingen företagslogotyp vald. Utskriften fungerar även utan logotyp.": "No company logo selected. Printing also works without a logo.",

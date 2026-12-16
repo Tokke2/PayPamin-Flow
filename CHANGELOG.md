@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.42
+
+- Include 13 authorized Handelsbanken payment base layouts, installed once per company without overwriting existing rules, edits or deletions. Ship only normalized field coordinates and static-layout hashes, not bank PDFs or payment/person/account values.
+- Reuse only a unique known layout with readable numeric reference, positive amount and valid payment date. Changed, incomplete or ambiguous documents still open human review; cancellation and automatic reads never train. C/IF remains ignored per payment, all years. No invoice is automatically marked paid; the Transaktioner filename filter is unchanged.
+
 ## 0.7.41
 
 - Link a company-owned SVG logo from the selected company profile, with explicit selection/removal and no supplier-template dependency. Validate before atomic local copy, isolate per company and include the managed file in existing backups. Reject scripts, external resources and embedded raster images.

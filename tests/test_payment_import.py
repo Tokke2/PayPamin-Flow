@@ -13,7 +13,7 @@ from payment_templates import TemplateStore, preview_page
 from test_payment_templates import factory
 
 
-def bank_document(reference='6585',second='IF26-123',amount='1250,00',heading='Example bank statement'):
+def bank_document(reference='6585',second='IF26-123',amount='1250,00',heading='Example bank statement',payment_date='2026-11-25'):
     doc=fitz.open()
     page=doc.new_page(width=600,height=800)
     page.insert_text((40,40),heading)
@@ -22,13 +22,15 @@ def bank_document(reference='6585',second='IF26-123',amount='1250,00',heading='E
         page.insert_text((180,y),ref)
         page.insert_text((30,y+40),'Amount:')
         page.insert_text((180,y+40),value)
+        page.insert_text((30,y+75),'Date:')
+        page.insert_text((180,y+75),payment_date)
     return doc
 
 
 def bank_layout():
     zones=[]
     for record,y in ((0,100),(1,260)):
-        for field,baseline in (('reference',y),('amount',y+40)):
+        for field,baseline in (('reference',y),('amount',y+40),('date',y+75)):
             zones.append({'page':0,'record':record,'field':field,
                           'rect':[170/600,(baseline-18)/800,400/600,(baseline+5)/800]})
     return {'format':1,'ignored_pages':[],'zones':zones}
@@ -38,7 +40,7 @@ class PaymentImportTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.connect=factory(Path(self.temp.name)/'company.sqlite')
-        self.store=TemplateStore(self.connect)
+        self.store=TemplateStore(self.connect,seed_defaults=False)
         self.doc=bank_document();self.addCleanup(self.doc.close)
         self.layout=bank_layout()
         self.identity=self.store.save(None,'Example bank',self.layout)
@@ -86,7 +88,7 @@ class PaymentImportTests(unittest.TestCase):
 
     def test_unknown_reference_or_missing_amount_forces_review_despite_known_layout(self):
         self.store.learn(self.identity,self.doc)
-        for kwargs in ({'reference':'ABC-12'},{'amount':''},{'amount':'not-an-amount'},{'amount':'-100,00'},{'amount':'0,00'}):
+        for kwargs in ({'reference':'ABC-12'},{'amount':''},{'amount':'not-an-amount'},{'amount':'-100,00'},{'amount':'0,00'},{'payment_date':''},{'payment_date':'2026-02-30'},{'payment_date':'25/11/2026'}):
             with self.subTest(kwargs=kwargs),bank_document(**kwargs) as doc:
                 self.assertIsNone(self.store.match(doc))
                 with self.assertRaises(ValueError):self.store.learn(self.identity,doc)
@@ -121,7 +123,7 @@ class PaymentImportTests(unittest.TestCase):
 
     def test_learning_is_company_local_and_bounded(self):
         self.store.learn(self.identity,self.doc)
-        other=TemplateStore(factory(Path(self.temp.name)/'other.sqlite'))
+        other=TemplateStore(factory(Path(self.temp.name)/'other.sqlite'),seed_defaults=False)
         other.save(None,'Example bank',self.layout)
         self.assertIsNone(other.match(self.doc))
         for n in range(55):

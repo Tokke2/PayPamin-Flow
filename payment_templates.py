@@ -62,7 +62,7 @@ def validate_layout(layout):
 
 class TemplateStore:
     """Uses the active company's connection factory, never a shared file."""
-    def __init__(self, connect):
+    def __init__(self, connect, *, seed_defaults=True):
         self.connect = connect
         with connect() as db:
             db.execute('''CREATE TABLE IF NOT EXISTS payment_pdf_templates (
@@ -71,6 +71,29 @@ class TemplateStore:
             db.execute('''CREATE TABLE IF NOT EXISTS payment_template_examples (
                 template_id TEXT NOT NULL, signature TEXT NOT NULL,
                 PRIMARY KEY(template_id,signature))''')
+        if seed_defaults:
+            self._seed_defaults()
+
+    def _seed_defaults(self):
+        """Install this authorized bundle once per company, never overwrite edits.
+
+        The marker also preserves deletions and name conflicts across restarts.
+        Defaults have evidence only for the reviewed layouts, not fuzzy guesses.
+        """
+        from payment_base_templates import BUNDLE_ID, TEMPLATES
+        with self.connect() as db:
+            db.execute('CREATE TABLE IF NOT EXISTS payment_template_bundles (id TEXT PRIMARY KEY)')
+            if db.execute('SELECT 1 FROM payment_template_bundles WHERE id=?',(BUNDLE_ID,)).fetchone():
+                return
+            for template in TEMPLATES:
+                layout=validate_layout(template['layout'])
+                cursor=db.execute('INSERT OR IGNORE INTO payment_pdf_templates VALUES(?,?,?,?)',
+                    (template['id'],template['name'],template['name'].casefold(),
+                     json.dumps(layout,ensure_ascii=False,allow_nan=False)))
+                if cursor.rowcount:
+                    db.execute('INSERT INTO payment_template_examples VALUES(?,?)',
+                               (template['id'],template['signature']))
+            db.execute('INSERT INTO payment_template_bundles VALUES(?)',(BUNDLE_ID,))
 
     def list(self):
         with self.connect() as db:
