@@ -202,7 +202,9 @@ def _legacy_events(invoices, settings):
             language = str(settings.get("language") or "sv")
             snapshot_column = "p1_snapshot" if level == "P1" else "p2_snapshot"
             try:
-                snapshot = json.loads(row.get(snapshot_column) or "")
+                raw_snapshot = row.get(snapshot_column)
+                # No snapshot is normal for dates saved before snapshots existed.
+                snapshot = json.loads(raw_snapshot) if raw_snapshot and str(raw_snapshot).strip() else {}
                 if isinstance(snapshot.get("terms"), dict):
                     terms.update(snapshot["terms"])
                 language = str(snapshot.get("language") or language)

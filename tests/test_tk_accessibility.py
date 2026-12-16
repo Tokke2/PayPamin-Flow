@@ -362,7 +362,7 @@ class RealTkAccessibilityTests(unittest.TestCase):
                                     start_company_switch=Mock(), company_label=Mock(), title=Mock())
             owner.active_company_name = MethodType(app.ReminderApp.active_company_name, owner)
             try:
-                with patch.object(app.simpledialog, 'askstring', create=True, return_value='Example Second'), patch.object(app, 'open_path') as opened:
+                with patch.object(app.simpledialog, 'askstring', create=True, return_value='Example Second'), patch.object(app, 'open_path') as opened, patch.object(app.messagebox,'showinfo') as guide:
                     app.ReminderApp.company_profiles(owner)
                     window = owner._company_manager
                     window.update()
@@ -373,11 +373,13 @@ class RealTkAccessibilityTests(unittest.TestCase):
                     widgets = list(descendants(window))
                     def click(text):
                         next(w for w in widgets if isinstance(w,ttk.Button) and w.cget('text')==text).invoke()
-                    click('Nytt företag…')
+                    click('Skapa företagsprofil…')
                     self.assertEqual(len(app.COMPANY_REGISTRY.profiles()), 2)
                     self.assertEqual(app.COMPANY_REGISTRY.current().id, 'default')
                     company = app.COMPANY_REGISTRY.profiles()[1]
                     path = app.COMPANY_REGISTRY.paths(company.id, app.APP_FOLDER).import_dir
+                    guide.assert_called_once()
+                    self.assertIn(str(path),guide.call_args.args[1])
                     self.assertTrue(path.is_dir())
                     self.assertNotEqual(path, app.IMPORT_DIR)
                     click('Öppna vald importmapp'); opened.assert_called_once_with(path)

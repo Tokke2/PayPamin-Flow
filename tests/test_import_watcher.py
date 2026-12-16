@@ -13,6 +13,37 @@ from ledger_import import apply_ledger_import, parse_ledger_pages
 from test_database import load_headless_app
 
 
+class StableInvoiceExtractionTests(unittest.TestCase):
+    def test_repeated_split_has_stable_hash_but_different_pages_do_not(self):
+        import fitz
+        from import_watcher import extract_section_pdf_to_import
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            source=root/'batch.pdf'
+            with fitz.open() as doc:
+                for number in ('TEST-1','TEST-2'):
+                    doc.new_page().insert_text((40,40),number)
+                doc.save(source)
+            first=extract_section_pdf_to_import(source,root,(0,),invoice_no='TEST-1')
+            again=extract_section_pdf_to_import(source,root,(0,),invoice_no='TEST-1')
+            second=extract_section_pdf_to_import(source,root,(1,),invoice_no='TEST-2')
+            self.assertEqual(first.read_bytes(),again.read_bytes())
+            self.assertNotEqual(first.read_bytes(),second.read_bytes())
+
+    def test_successful_atomic_update_does_not_report_consumed_temporary_file(self):
+        import update_installer,update_state
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);source=root/'source';target=root/'target'
+            source.write_bytes(b'new')
+            with patch.object(update_installer,'report_fault') as fault:
+                update_installer._replace_file(source,target)
+                fault.assert_not_called()
+            self.assertEqual(target.read_bytes(),b'new')
+            with patch.object(update_state,'report_fault') as fault:
+                self.assertTrue(update_state.write_state({'version':'test'},root/'state.json'))
+                fault.assert_not_called()
+
+
 class ImportFolderMonitorTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()

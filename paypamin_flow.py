@@ -1074,6 +1074,10 @@ def find_invoice_pdf_candidate(row, candidates):
     return matches[0] if len(matches) == 1 else None
 
 
+def company_import_instructions(name,folder):
+    return _('1. Exportera alla fakturor för {name} som PDF från ditt ekonomiprogram till importmappen nedan. Använd faktura-PDF:er, inte bara en reskontralista.\n2. Öppna mappen och kontrollera att den bara innehåller det här företagets fakturor.\n3. Byt till företaget om det inte är aktivt och välj Skanna importmapp. Endast aktivt företag importeras.\n\nImportmapp: {path}\n\nProfilen kopierar inte fakturor från andra företag. Fyll även i företagets avsändar- och betalningsuppgifter i Inställningar.',name=name,path=folder)
+
+
 def has_ledger_import_basis(row):
     """Return whether this row has authoritative customer-ledger import markers."""
 
@@ -3257,11 +3261,13 @@ class ReminderApp(tk.Tk):
         ))
         return busy or any(child is not manager and child.winfo_class()=='Toplevel' for child in self.winfo_children())
 
-    def company_profiles(self):
+    def company_profiles(self,create_new=False):
         """Manage actual sender companies, not supplier invoice templates."""
         existing=getattr(self,'_company_manager',None)
         if existing is not None and existing.winfo_exists():
-            existing.lift();return
+            existing.lift()
+            if create_new:existing.after_idle(existing._create_profile)
+            return
         w=self._new_toplevel(_('Företagsprofiler'));self._company_manager=w
         w.resizable(True,True)
         space=ReminderApp._layout_spacing(self,w)
@@ -3275,6 +3281,7 @@ class ReminderApp(tk.Tk):
         management=ttk.Frame(selection);management.pack(fill='x')
         folder_group=ttk.LabelFrame(form,text=_('Företagets importmapp'),padding=space.gap);folder_group.pack(fill='x')
         folder=tk.StringVar()
+        instructions=tk.StringVar()
         folder_label=ttk.Label(folder_group,textvariable=folder,wraplength=480,justify='left',style='Sub.TLabel')
         folder_label.pack(fill='x',pady=(0,space.gap))
         folder_label.bind('<Configure>',lambda e:folder_label.configure(wraplength=max(120,e.width)))
@@ -3287,6 +3294,7 @@ class ReminderApp(tk.Tk):
             if profile is not None:
                 paths=COMPANY_REGISTRY.paths(profile.id,APP_FOLDER,getattr(sys,'frozen',False))
                 folder.set(_('Importmapp: {path}',path=paths.import_dir))
+                instructions.set(company_import_instructions(profile.name,paths.import_dir))
         def reload(identity=CURRENT_COMPANY.id):
             profiles[:]=COMPANY_REGISTRY.profiles()
             combo.configure(values=[_(p.name) if p.name==DEFAULT_NAME else p.name for p in profiles])
@@ -3300,6 +3308,7 @@ class ReminderApp(tk.Tk):
                 for directory in (paths.import_dir,paths.export_dir,paths.svg_dir):directory.mkdir(parents=True,exist_ok=True)
                 reload(profile.id)
                 log_activity('company','created','completed',company_id=profile.id)
+                messagebox.showinfo(_('Företagsprofil skapad'),company_import_instructions(profile.name,paths.import_dir),parent=w)
             except Exception as exc:
                 logger.exception('Could not create company profile')
                 messagebox.showerror(_('Företagsprofiler'),str(exc),parent=w)
@@ -3324,15 +3333,34 @@ class ReminderApp(tk.Tk):
             except Exception as exc:
                 logger.exception('Could not open company import directory')
                 messagebox.showerror(_('Företagsprofiler'),str(exc),parent=w)
+        def scan_selected():
+            profile=selected()
+            if profile is not None:
+                ReminderApp.scan_company_import(self,profile.id,w)
+        w._create_profile=create
         combo.bind('<<ComboboxSelected>>',show_folder)
-        create_button=ttk.Button(management,text=_('Nytt företag…'),command=create)
+        create_button=ttk.Button(management,text=_('Skapa företagsprofil…'),command=create)
         rename_button=ttk.Button(management,text=_('Byt företagsnamn…'),command=rename,style='Quiet.TButton')
         ResponsiveActions(management,(create_button,rename_button),ttk.Frame,gap=space.gap,row_gap=space.row)
-        ttk.Button(folder_group,text=_('Öppna vald importmapp'),command=open_folder).pack(anchor='w')
+        ttk.Label(folder_group,textvariable=instructions,wraplength=480,justify='left').pack(fill='x',pady=(0,space.gap))
+        import_actions=ttk.Frame(folder_group);import_actions.pack(fill='x')
+        open_button=ttk.Button(import_actions,text=_('Öppna vald importmapp'),command=open_folder)
+        scan_button=ttk.Button(import_actions,text=_('Skanna vald importmapp'),command=scan_selected,style='Accent.TButton')
+        ResponsiveActions(import_actions,(open_button,scan_button),ttk.Frame,gap=space.gap,row_gap=space.row)
         switch_button=ttk.Button(footer,text=_('Byt till valt företag'),command=lambda:self.start_company_switch(selected().id,w) if selected() else None,style='Accent.TButton')
         close_button=ttk.Button(footer,text=_('Stäng'),command=w.destroy)
         ResponsiveActions(footer,(switch_button,close_button),ttk.Frame,gap=space.gap,row_gap=space.row,horizontal_padding=space.page*2,align='right')
         reload();w.grab_set()
+        if create_new:w.after_idle(create)
+
+    def scan_company_import(self,identity,manager):
+        # Never scan a selected company's files using another company's globals.
+        if identity!=CURRENT_COMPANY.id:
+            if messagebox.askyesno(_('Byt företag'),_('För att skanna den valda importmappen måste du först byta till företaget. Byt nu och välj sedan Skanna importmapp i huvudfönstret.'),parent=manager):
+                self.start_company_switch(identity,manager)
+            return
+        manager.destroy()
+        self.scan_import_folder()
 
     def start_company_switch(self,identity,manager=None):
         if identity==CURRENT_COMPANY.id:return False
@@ -5073,6 +5101,7 @@ class ReminderApp(tk.Tk):
         file_menu.add_command(label=_('Öppna logotypmapp'),command=self.open_svg_folder)
         file_menu.add_command(label=_('Rensa cache nu'),command=self.clear_cache_now)
         file_menu.add_separator()
+        file_menu.add_command(label=_('Skapa företagsprofil…'),command=lambda:self.company_profiles(create_new=True))
         file_menu.add_command(label=_('Företagsprofiler…'),command=self.company_profiles)
         file_menu.add_command(label=_('Papperskorg'),command=self.show_trash)
         file_menu.add_separator()

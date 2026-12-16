@@ -353,6 +353,18 @@ class ReminderJournalTests(unittest.TestCase):
         self.assertEqual({event["level"] for event in payload["reminders"]}, {"P1", "P2"})
         self.assertTrue(all(event["origin"] == "legacy" for event in payload["reminders"]))
 
+    def test_missing_legacy_snapshots_are_normal_but_corrupt_json_is_reported(self):
+        import reminder_journal
+        for raw in (None, '', '   '):
+            with self.subTest(raw=raw), patch.object(reminder_journal,'report_fault') as fault:
+                events=list(reminder_journal._legacy_events([{'p1_date':'2026-01-01','p1_snapshot':raw}],{}))
+                self.assertEqual(len(events),1)
+                fault.assert_not_called()
+        with patch.object(reminder_journal,'report_fault') as fault:
+            events=list(reminder_journal._legacy_events([{'p1_date':'2026-01-01','p1_snapshot':'broken-json'}],{}))
+            self.assertEqual(len(events),1)
+            fault.assert_called_once()
+
     def test_invalid_import_does_not_replace_existing_data(self):
         row = self.save_invoice("JSON-SAFE")
         bad = self.workspace / "bad.json"

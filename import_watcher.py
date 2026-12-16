@@ -186,7 +186,9 @@ def extract_section_pdf_to_import(
                         out_doc.insert_pdf(src_doc, from_page=idx, to_page=idx)
                 if out_doc.page_count == 0:
                     return None
-                out_doc.save(str(destination), garbage=3, deflate=True)
+                # A new random document ID would change the hash on every scan,
+                # making an unchanged invoice look like a replacement.
+                out_doc.save(str(destination), garbage=3, deflate=True, no_new_id=True)
             finally:
                 out_doc.close()
     except Exception:

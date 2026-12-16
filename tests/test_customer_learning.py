@@ -50,9 +50,10 @@ class CustomerLearningTests(unittest.TestCase):
         path = self.app.IMPORT_DIR / filename
         doc = fitz.open()
         try:
-            for _ in range(pages):
+            for index in range(pages):
                 page = doc.new_page(width=600, height=800)
                 page.insert_text((320, 220), customer)
+                page.insert_text((40, 40), f"Faktura TEST-{1001+index}")
             doc.save(path)
         finally:
             doc.close()

@@ -95,7 +95,7 @@ def write_state(values, path=None) -> bool:
             os.replace(temporary_name, target)
         finally:
             try:
-                Path(temporary_name).unlink()
+                Path(temporary_name).unlink(missing_ok=True)
             except OSError:
                 report_fault()
         return True

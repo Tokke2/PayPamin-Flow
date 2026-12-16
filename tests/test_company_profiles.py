@@ -101,6 +101,40 @@ class CompanyRegistryTests(unittest.TestCase):
             self.registry.paths(company.id, self.root)
 
 
+class CompanyImportGuidanceTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.app=load_headless_app(Path(self.temp.name))
+        def close_logs():
+            for handler in self.app.logger.handlers[:]:
+                self.app.logger.removeHandler(handler);handler.close()
+        self.addCleanup(close_logs)
+
+    def test_guide_names_company_folder_and_pdf_export_without_copying(self):
+        text=self.app.company_import_instructions('Example Alpha',Path('/example/import'))
+        for expected in ('Example Alpha','/example/import','PDF','ekonomiprogram','Inställningar'):
+            self.assertIn(expected,text)
+
+    def test_active_company_scans_after_manager_closed(self):
+        manager=Mock()
+        owner=SimpleNamespace(scan_import_folder=Mock(),start_company_switch=Mock())
+        self.app.ReminderApp.scan_company_import(owner,self.app.CURRENT_COMPANY.id,manager)
+        manager.destroy.assert_called_once()
+        owner.scan_import_folder.assert_called_once_with()
+        owner.start_company_switch.assert_not_called()
+
+    def test_other_company_requires_confirmed_switch_and_never_scans_old_database(self):
+        manager=Mock()
+        owner=SimpleNamespace(scan_import_folder=Mock(),start_company_switch=Mock())
+        for answer in (False,True):
+            with patch.object(self.app.messagebox,'askyesno',create=True,return_value=answer):
+                self.app.ReminderApp.scan_company_import(owner,'other',manager)
+        owner.scan_import_folder.assert_not_called()
+        owner.start_company_switch.assert_called_once_with('other',manager)
+        manager.destroy.assert_not_called()
+
+
 class CompanyDataIsolationTests(unittest.TestCase):
     def test_real_databases_settings_invoices_journals_and_monitors_remain_separate(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -690,10 +690,7 @@ def _replace_file(source: Path, target: Path) -> None:
         shutil.copy2(source, temporary)
         os.replace(temporary, target)
     finally:
-        try:
-            temporary.unlink()
-        except FileNotFoundError:
-            report_fault()
+        temporary.unlink(missing_ok=True)
 
 
 def _check_target_parents(root: Path, relative: PurePosixPath) -> None:

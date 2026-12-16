@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.34
+
+- Make company creation explicit in the File menu and company manager. Guide PDF export from accounting software to the selected company folder; offer opening and scanning with a required safe company switch for inactive profiles.
+- Treat absent pre-snapshot legacy reminder data as normal, while still reporting malformed stored snapshots. Preserve historical data and unresolved incidents.
+- Produce stable split-PDF bytes instead of new random document IDs on every scan; avoid false source-hash-only changes on repeated imports.
+- Do not report missing temporary files after successful atomic update renames as faults.
+
 ## 0.7.33
 
 - Apply a more spacious shared layout rhythm, with compact margins for smaller work areas and enlarged text. Separate the active-company band from utility actions and wrap the main header instead of crowding the wordmark.

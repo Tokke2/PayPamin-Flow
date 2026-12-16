@@ -14,6 +14,12 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Skapa företagsprofil…": "Create company profile…",
+    "Företagsprofil skapad": "Company profile created",
+    "Skanna vald importmapp": "Scan selected import folder",
+    "För att skanna den valda importmappen måste du först byta till företaget. Byt nu och välj sedan Skanna importmapp i huvudfönstret.": "To scan the selected import folder, switch to that company first. Switch now, then choose Scan import folder in the main window.",
+    "1. Exportera alla fakturor för {name} som PDF från ditt ekonomiprogram till importmappen nedan. Använd faktura-PDF:er, inte bara en reskontralista.\n2. Öppna mappen och kontrollera att den bara innehåller det här företagets fakturor.\n3. Byt till företaget om det inte är aktivt och välj Skanna importmapp. Endast aktivt företag importeras.\n\nImportmapp: {path}\n\nProfilen kopierar inte fakturor från andra företag. Fyll även i företagets avsändar- och betalningsuppgifter i Inställningar.": "1. Export all invoices for {name} as PDFs from your accounting software to the import folder below. Use invoice PDFs, not only a ledger report.\n2. Open the folder and check that it contains only this company’s invoices.\n3. Switch to the company if it is not active and choose Scan import folder. Only the active company is imported.\n\nImport folder: {path}\n\nThe profile does not copy invoices from other companies. Also enter the company’s sender and payment details in Settings.",
+
     "Fler åtgärder": "More actions",
     "Välj företag": "Choose company",
     "Företagets importmapp": "Company import folder",
