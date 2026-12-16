@@ -1,4 +1,5 @@
 """Synthetic vector logos only: ownership, safe replacement and print layout."""
+from contextlib import closing
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -127,7 +128,7 @@ class CompanyLogoTests(unittest.TestCase):
 
     def test_nested_managed_logo_is_included_in_backup_restore(self):
         db=self.root/'data.sqlite3'
-        with sqlite3.connect(db) as connection:
+        with closing(sqlite3.connect(db)) as connection, connection:
             connection.execute('CREATE TABLE settings(key TEXT,value TEXT)')
             connection.execute('CREATE TABLE invoices(id INTEGER PRIMARY KEY)')
         (self.root/'export').mkdir()
