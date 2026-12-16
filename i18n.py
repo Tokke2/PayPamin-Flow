@@ -14,6 +14,28 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Inga PDF-filer hittades i betalningsmappen.": "No PDF files were found in the payment folder.",
+    "Markera en entydig referens och belopp för varje betalning. Oklara referenser måste rättas före inlärning.": "Select an unambiguous reference and amount for each payment. Unclear references must be corrected before learning.",
+    "Det saknas fasta kännetecken utanför rutorna. Markera bara värdena, inte hela sidan.": "No stable identifying text remains outside the boxes. Select just the values, not the entire page.",
+    "C/IF + tvåsiffrigt årtal ignoreras per betalning, även äldre år. Endast numeriska referenser räknas som Fortnox. Annat kräver granskning.": "C/IF + two-digit year is ignored per payment, including older years. Only numeric references are treated as Fortnox. Others require review.",
+    "Har du markerat alla betalningar som ska läsas och kontrollerat referenser, belopp samt ignorerade områden? Endast denna bekräftelse lär appen. Ingen faktura betalmarkeras.": "Have you mapped all payments to read and checked references, amounts and ignored areas? Only this confirmation trains the app. No invoice will be marked paid.",
+    "Bekräfta läsning och lär mallen": "Confirm reading and train template",
+    "Betalning på sidan (en uppsättning rutor per betalning)": "Payment on page (one set of boxes per payment)",
+    "Denna betalning ignoreras: referensen hör till C/IF-systemet. Andra betalningar i PDF:en påverkas inte.": "This payment is ignored: its reference belongs to the C/IF system. Other payments in the PDF are unaffected.",
+    "Referensen är oklar. Markera bara en referens för denna betalning.": "The reference is unclear. Select just one reference for this payment.",
+    "Stäng öppna dialoger och vänta tills pågående arbete är klart före betalningsinläsning.": "Close open dialogs and wait for current work to finish before reading payments.",
+    "Resultat av betalningsläsning": "Payment reading results",
+    "Läs betalnings-PDF…": "Read payment PDF…",
+    "Skanna betalningsmapp…": "Scan payment folder…",
+    "Osäker betalningsläsning: välj eller rätta mallen och bekräfta. Avbryt lämnar filen för senare granskning.": "Uncertain payment reading: choose or correct the template and confirm. Cancel leaves the file for later review.",
+    "Välj en separat betalningsmapp, inte fakturornas importmapp.": "Choose a separate payment folder, not the invoice import folder.",
+    "{file}: inte bekräftad, kvar för granskning.": "{file}: not confirmed, pending review.",
+    "Ignorerad – C/IF, annat system": "Ignored – C/IF, other system",
+    "Fortnox – avläst, inte betalmarkerad": "Fortnox – read, not marked paid",
+    "{file} · sida {page} · betalning {record}: {reference} · {amount} · {status}": "{file} · page {page} · payment {record}: {reference} · {amount} · {status}",
+    "{file}: fel – {error}": "{file}: error – {error}",
+    "Inga fakturor har betalmarkerats. C/IF-undantag gäller bara respektive betalning, för alla årtal.": "No invoices have been marked paid. C/IF exclusions apply only to the individual payment, for all years.",
+
     "Betalningsmallar…": "Payment templates…",
     "Betalningsmallar": "Payment templates",
     "Betalningsmall:": "Payment template:",

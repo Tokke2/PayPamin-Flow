@@ -2,19 +2,22 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 from accessibility import ScrollableForm, ResponsiveActions, preview_raster_scale
 from payment_templates import FIELDS, preview_page
+from payment_import import reference_kind, confirmed_reading
 
 logger = logging.getLogger(__name__)
 
 
 class PaymentTemplateEditor:
-    def __init__(self, window, store, translate):
+    def __init__(self, window, store, translate, on_confirm=None):
         import tkinter as tk
         from tkinter import ttk, filedialog, messagebox
         self.tk, self.ttk, self.filedialog, self.messagebox = tk, ttk, filedialog, messagebox
         self.window, self.store, self._ = window, store, translate
+        self.on_confirm = on_confirm
         self.document = None
         self.photo = None
         self.page = 0
@@ -42,6 +45,9 @@ class PaymentTemplateEditor:
         buttons = [ttk.Button(actions, text=translate(label), command=command) for label, command in (
             ('Ny betalningsmall', self.new_template), ('Öppna betalnings-PDF…', self.open_pdf),
             ('Spara mall', self.save), ('Ta bort mall', self.delete), ('Stäng', self.close))]
+        if on_confirm is not None:
+            buttons[1].state(['disabled'])
+            buttons.insert(0,ttk.Button(actions,text=translate('Bekräfta läsning och lär mallen'),command=self.confirm_import,style='Accent.TButton'))
         self.actions = ResponsiveActions(actions, buttons, ttk.Frame, gap=6, row_gap=4)
         help_label = ttk.Label(window, text=translate('Välj ett fält och dra en ruta runt värdet. Gröna rutor läses, röda områden ignoreras. Mallar sparas endast för aktivt företag. Ingen betalning registreras här.'), wraplength=900, justify='left')
         help_label.pack(fill='x', padx=8, pady=6)
@@ -75,6 +81,11 @@ class PaymentTemplateEditor:
         sidebar.grid_propagate(False)
         self.surface = ScrollableForm(sidebar, tk, ttk, padding=6)
         form = self.surface.form
+        ttk.Label(form,text=translate('Betalning på sidan (en uppsättning rutor per betalning)') ,wraplength=270).pack(anchor='w')
+        self.record = tk.StringVar(master=window,value='1')
+        record_combo=ttk.Combobox(form,state='readonly',textvariable=self.record,values=[str(n) for n in range(1,51)],width=5)
+        record_combo.pack(anchor='w',pady=4)
+        record_combo.bind('<<ComboboxSelected>>',lambda e:self.test_page())
         ttk.Label(form, text=translate('Fält att markera'), style='Heading.TLabel').pack(anchor='w')
         self.field = tk.StringVar(master=window, value=translate(FIELDS['reference']))
         self.field_keys = list(FIELDS)
@@ -94,6 +105,8 @@ class PaymentTemplateEditor:
             value = tk.StringVar(master=window, value='—'); self.results[key] = value
             ttk.Label(form, textvariable=value, wraplength=260, justify='left').pack(anchor='w')
         ttk.Label(form, text=translate('Fasta områden per sida, inte automatisk tabelläsning. Skannade bilder utan textlager kräver OCR och kan inte läsas i denna vy.'), wraplength=270, justify='left').pack(fill='x', pady=12)
+        rule=ttk.Label(form,text=translate('C/IF + tvåsiffrigt årtal ignoreras per betalning, även äldre år. Endast numeriska referenser räknas som Fortnox. Annat kräver granskning.'),wraplength=270,justify='left')
+        rule.pack(fill='x',pady=8)
         self.refresh_templates()
         self.dirty = False
 
@@ -149,6 +162,23 @@ class PaymentTemplateEditor:
         except Exception as exc:
             self.error(exc)
 
+    def confirm_import(self):
+        if self.document is None:
+            return
+        if not self.messagebox.askyesno(self._('Betalningsmallar'),self._('Har du markerat alla betalningar som ska läsas och kontrollerat referenser, belopp samt ignorerade områden? Endast denna bekräftelse lär appen. Ingen faktura betalmarkeras.'),parent=self.window):
+            return
+        try:
+            confirmed_reading(self.document,self.layout)
+            identity=self.store.save(self.identity,self.name.get(),self.layout)
+            self.identity=identity
+            rows=self.store.learn(identity,self.document)
+            self.dirty=False
+            self.on_confirm(rows)
+            self.release()
+            self.window.destroy()
+        except Exception as exc:
+            self.error(exc)
+
     def delete(self):
         if self.identity is None:
             return
@@ -162,6 +192,7 @@ class PaymentTemplateEditor:
             self.error(exc)
 
     def open_pdf(self):
+        if self.on_confirm is not None:return
         path = self.filedialog.askopenfilename(parent=self.window, title=self._('Öppna betalnings-PDF…'), filetypes=[('PDF', '*.pdf')])
         if not path:
             return
@@ -180,6 +211,7 @@ class PaymentTemplateEditor:
         if self.document is not None:
             self.document.close()
         self.document, self.page, self.zoom = document, 0, 1.0
+        self.window.title(f"{self._('Betalningsmallar')} · {Path(path).name}")
         self.start = None
         self.clear_results()
         self.render()
@@ -194,11 +226,18 @@ class PaymentTemplateEditor:
         if self.document is None:
             return
         try:
-            values = preview_page(self.document, self.layout, self.page)
+            values = preview_page(self.document, self.layout, self.page, int(self.record.get())-1)
             for field, value in values.items():
                 self.results[field].set(value or self._('(ingen läsbar text)'))
-            self.status.set(self._('Sidan ignoreras.') if self.page in self.layout['ignored_pages'] else
-                            self._('Test klart. Kontrollera texten. Inga betalningar har registrerats.'))
+            kind=reference_kind(values.get('reference',''))
+            if self.page in self.layout['ignored_pages']:
+                self.status.set(self._('Sidan ignoreras.'))
+            elif kind=='ignored':
+                self.status.set(self._('Denna betalning ignoreras: referensen hör till C/IF-systemet. Andra betalningar i PDF:en påverkas inte.'))
+            elif kind=='review':
+                self.status.set(self._('Referensen är oklar. Markera bara en referens för denna betalning.'))
+            else:
+                self.status.set(self._('Test klart. Kontrollera texten. Inga betalningar har registrerats.'))
         except Exception as exc:
             self.error(exc)
 
@@ -216,7 +255,7 @@ class PaymentTemplateEditor:
 
     def undo_zone(self):
         for index in range(len(self.layout['zones'])-1, -1, -1):
-            if self.layout['zones'][index]['page'] == self.page:
+            if self.layout['zones'][index]['page'] == self.page and self.layout['zones'][index].get('record',0)==int(self.record.get())-1:
                 del self.layout['zones'][index]
                 self.dirty = True
                 self.draw_zones(); self.test_page(); return
@@ -273,7 +312,7 @@ class PaymentTemplateEditor:
             x0,y0,x1,y1 = zone['rect']
             color = '#ae2222' if zone['field']=='ignore' else '#146c43'
             self.canvas.create_rectangle(x0*width,y0*height,x1*width,y1*height,outline=color,width=2,tags='zone')
-            self.canvas.create_text(x0*width+3,y0*height+3,text=self._(FIELDS[zone['field']]),anchor='nw',fill=color,tags='zone')
+            self.canvas.create_text(x0*width+3,y0*height+3,text=f"{zone.get('record',0)+1}: {self._(FIELDS[zone['field']])}",anchor='nw',fill=color,tags='zone')
         if self.page in self.layout['ignored_pages']:
             self.canvas.create_rectangle(1,1,width-1,height-1,outline='#ae2222',width=4,tags='zone')
             self.canvas.create_text(12,12,text=self._('Sidan ignoreras.'),anchor='nw',fill='#ae2222',tags='zone')
@@ -305,9 +344,10 @@ class PaymentTemplateEditor:
         if (x1-x0)*width < 4 or (y1-y0)*height < 4:
             self.status.set(self._('Rutan blev för liten. Dra en större ruta.')); return
         field = next(key for key in FIELDS if self._(FIELDS[key]) == self.field.get())
+        record=int(self.record.get())-1
         if field != 'ignore':
-            self.layout['zones'] = [z for z in self.layout['zones'] if (z['page'],z['field']) != (self.page,field)]
-        self.layout['zones'].append({'page':self.page,'field':field,'rect':[x0,y0,x1,y1]})
+            self.layout['zones'] = [z for z in self.layout['zones'] if (z['page'],z.get('record',0),z['field']) != (self.page,record,field)]
+        self.layout['zones'].append({'page':self.page,'record':record,'field':field,'rect':[x0,y0,x1,y1]})
         self.dirty = True
         self.draw_zones(); self.test_page()
 

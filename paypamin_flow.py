@@ -3296,12 +3296,12 @@ class ReminderApp(tk.Tk):
 
     def _company_switch_blocked(self,manager=None):
         busy=any(getattr(self,flag,False) for flag in (
-            '_import_scan_running','_update_install_running','_update_check_running',
+            '_import_scan_running','_payment_import_running','_update_install_running','_update_check_running',
             '_python_addon_install_running','_python_addon_updates_running','_addon_restart_started',
         ))
         return busy or any(child is not manager and child.winfo_class()=='Toplevel' for child in self.winfo_children())
 
-    def payment_templates(self):
+    def payment_templates(self,path=None,on_confirm=None):
         """Edit payment reading rules only; no automatic ledger writes."""
         existing=getattr(self,'_payment_template_window',None)
         if existing is not None and existing.winfo_exists():
@@ -3312,15 +3312,81 @@ class ReminderApp(tk.Tk):
             store=TemplateStore(connect)
             window=self._new_toplevel(_('Betalningsmallar'))
             self._payment_template_window=window
-            window._payment_editor=PaymentTemplateEditor(window,store,_)
+            window._payment_editor=PaymentTemplateEditor(window,store,_,on_confirm=on_confirm)
+            if path is not None:
+                window._payment_editor.load_pdf(path)
+                window._payment_editor.status.set(_('Osäker betalningsläsning: välj eller rätta mallen och bekräfta. Avbryt lämnar filen för senare granskning.'))
             x,y,width,height=preview_dialog_bounds(monitor_work_area(self),self._px(1200))
             window.geometry(f'{width}x{height}{x:+d}{y:+d}')
             self._prepare_modal_toplevel(window)
+            return window
         except Exception as exc:
             logger.exception('Could not open payment template editor')
             window=getattr(self,'_payment_template_window',None)
             if window is not None and window.winfo_exists():window.destroy()
             messagebox.showerror(_('Betalningsmallar'),str(exc),parent=self)
+
+    def read_payment_pdfs(self,paths=None,folder=False):
+        """Read-only intake: auto reuse confirmed templates, review uncertainty."""
+        if ReminderApp._company_switch_blocked(self) or ReminderApp._company_handoff_waiting(self):
+            messagebox.showinfo(_('Betalningsmallar'),_('Stäng öppna dialoger och vänta tills pågående arbete är klart före betalningsinläsning.'),parent=self)
+            return
+        if paths is None:
+            if folder:
+                directory=filedialog.askdirectory(parent=self,title=_('Skanna betalningsmapp…'),initialdir=setting('payment_import_dir') or str(IMPORT_DIR.parent))
+                if not directory:return
+                if Path(directory).resolve()==IMPORT_DIR.resolve():
+                    messagebox.showerror(_('Betalningsmallar'),_('Välj en separat betalningsmapp, inte fakturornas importmapp.'),parent=self);return
+                set_setting('payment_import_dir',directory)
+                try:
+                    paths=iter_import_pdfs(Path(directory))
+                except OSError as exc:
+                    logger.exception('Could not scan payment folder')
+                    messagebox.showerror(_('Betalningsmallar'),str(exc),parent=self);return
+                if not paths:
+                    messagebox.showinfo(_('Betalningsmallar'),_('Inga PDF-filer hittades i betalningsmappen.'),parent=self)
+            else:
+                paths=filedialog.askopenfilenames(parent=self,title=_('Läs betalnings-PDF…'),filetypes=[('PDF','*.pdf')])
+        if not paths:return
+        self._payment_import_running=True
+        reports=[]
+        try:
+            from payment_templates import TemplateStore
+            from payment_import import import_payment_pdf
+            store=TemplateStore(connect)
+            def review(path):
+                confirmed=[]
+                window=self.payment_templates(path=path,on_confirm=lambda rows:confirmed.extend(rows))
+                if window is not None:self.wait_window(window)
+                return confirmed or None
+            for path in paths:
+                if not ui_is_alive(self):break
+                try:
+                    rows=import_payment_pdf(path,store,review)
+                    if rows is None:
+                        reports.append(_('{file}: inte bekräftad, kvar för granskning.',file=Path(path).name))
+                        continue
+                    for row in rows:
+                        status=_('Ignorerad – C/IF, annat system') if row['status']=='ignored' else _('Fortnox – avläst, inte betalmarkerad')
+                        reports.append(_('{file} · sida {page} · betalning {record}: {reference} · {amount} · {status}',file=Path(path).name,page=row['page']+1,record=row['record']+1,reference=row['values'].get('reference',''),amount=row['values'].get('amount',''),status=status))
+                    log_activity('payment_import','read','completed',records=len(rows),ignored=sum(r['status']=='ignored' for r in rows))
+                except Exception as exc:
+                    logger.exception('Payment PDF intake failed')
+                    reports.append(_('{file}: fel – {error}',file=Path(path).name,error=exc))
+            if not ui_is_alive(self):return
+            window=self._new_toplevel(_('Resultat av betalningsläsning'))
+            footer=ttk.Frame(window,padding=8);footer.pack(side='bottom',fill='x')
+            ttk.Button(footer,text=_('Stäng'),command=window.destroy).pack(anchor='e')
+            surface=ScrollableForm(window,tk,ttk,padding=12)
+            ttk.Label(surface.form,text=_('Inga fakturor har betalmarkerats. C/IF-undantag gäller bara respektive betalning, för alla årtal.'),wraplength=720,justify='left',style='BodyBold.TLabel').pack(fill='x',pady=(0,12))
+            for report in reports:
+                ttk.Label(surface.form,text=report,wraplength=720,justify='left').pack(fill='x',pady=4)
+            self._prepare_modal_toplevel(window)
+        except Exception as exc:
+            logger.exception('Could not read payment PDFs')
+            messagebox.showerror(_('Betalningsmallar'),str(exc),parent=self)
+        finally:
+            self._payment_import_running=False
 
     def company_profiles(self,create_new=False):
         """Manage actual sender companies, not supplier invoice templates."""
@@ -4832,7 +4898,7 @@ class ReminderApp(tk.Tk):
         """Handoff only after open editors/jobs finish, keeping this UI on failure."""
         if not ui_is_alive(self) or getattr(self,'_addon_restart_started',False):return
         busy=any(getattr(self,flag,False) for flag in (
-            '_import_scan_running','_update_install_running','_update_check_running',
+            '_import_scan_running','_payment_import_running','_update_install_running','_update_check_running',
             '_python_addon_install_running',
         ))
         if busy or any(child.winfo_class()=='Toplevel' for child in self.winfo_children()):
@@ -5175,6 +5241,8 @@ class ReminderApp(tk.Tk):
         file_menu.add_command(label=_('Skapa företagsprofil…'),command=lambda:self.company_profiles(create_new=True))
         file_menu.add_command(label=_('Företagsprofiler…'),command=self.company_profiles)
         file_menu.add_command(label=_('Betalningsmallar…'),command=self.payment_templates)
+        file_menu.add_command(label=_('Läs betalnings-PDF…'),command=self.read_payment_pdfs)
+        file_menu.add_command(label=_('Skanna betalningsmapp…'),command=lambda:self.read_payment_pdfs(folder=True))
         file_menu.add_command(label=_('Papperskorg'),command=self.show_trash)
         file_menu.add_separator()
         file_menu.add_command(label=_('Dölj i systemfältet'),command=self.hide_to_tray)
@@ -6779,7 +6847,7 @@ class ReminderApp(tk.Tk):
         """Poll for stable PDFs, then reuse the reviewed manual import flow."""
         if not ui_is_alive(self):return
         try:
-            if self._python_addons_ready and not self._import_scan_running and not getattr(self,'_update_install_running',False) and not ReminderApp._company_handoff_waiting(self) and setting('auto_import')=='1':
+            if self._python_addons_ready and not self._import_scan_running and not getattr(self,'_payment_import_running',False) and not getattr(self,'_update_install_running',False) and not ReminderApp._company_handoff_waiting(self) and setting('auto_import')=='1':
                 files=self._import_monitor.poll()
                 if files:
                     logger.info('Automatic import detected %d stable PDF file(s)',len(files))
@@ -6796,7 +6864,7 @@ class ReminderApp(tk.Tk):
         except tk.TclError:report_fault()
 
     def scan_import_folder(self,automatic=False,paths=None):
-        if getattr(self,'_import_scan_running',False):return
+        if getattr(self,'_import_scan_running',False) or getattr(self,'_payment_import_running',False):return
         if not ui_is_alive(self):
             logger.info('Import scan skipped because the window is closing')
             return

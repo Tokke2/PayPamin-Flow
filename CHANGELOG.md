@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.38
+
+- Add payment PDF intake (selected files or a manually scanned, company-specific folder). Unknown/ambiguous layouts open the template editor; cancellation leaves the file unconfirmed. Only explicit human confirmation trains exact static-text/geometry recognition. Changed templates invalidate old examples; recognition is isolated per company and bounded.
+- Map multiple individual payments on a page. Skip only records whose selected reference is C/IF plus a two-digit year (including older years); numeric references are Fortnox candidates and other references require review. Never skip a whole mixed PDF based on a matching filename or unrelated text.
+- Intake reports extracted/ignored records only. No automatic bank download, folder watcher, invoice payment posting or OCR is added.
+
 ## 0.7.37
 
 - Add company-local payment PDF templates under File → Payment templates. Draw named read areas or multiple ignore areas, exclude whole pages, preview extracted text, and save/reopen/rename/delete templates. Ignore areas override read areas; only explicit page-specific selections are read.

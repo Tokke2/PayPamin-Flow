@@ -539,6 +539,58 @@ class RealTkAccessibilityTests(unittest.TestCase):
                 self.assertIsNone(editor.photo)
                 self.assertIsNone(editor.render_job)
 
+    def test_payment_intake_opens_review_then_learns_only_after_confirmation(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace,MethodType
+        from unittest.mock import Mock,patch
+        from tkinter import messagebox as dialogs
+        from test_database import load_headless_app
+        from test_payment_import import bank_document,bank_layout
+        from payment_templates import TemplateStore
+        with tempfile.TemporaryDirectory() as folder:
+            app=load_headless_app(Path(folder));app.tk=tk;app.ttk=ttk;app.tkfont=tkfont
+            app.init_db();app.set_language('sv')
+            path=Path(folder)/'mixed.pdf'
+            with bank_document() as doc:doc.save(path)
+            windows=[]
+            def new_window(title):
+                window=self.track(tk.Toplevel(self.root));windows.append(window)
+                window.title(title);return window
+            owner=SimpleNamespace(winfo_children=lambda:[],_new_toplevel=new_window,_px=lambda n:n,
+                                  _prepare_modal_toplevel=Mock(),_single_instance=None)
+            owner.payment_templates=MethodType(app.ReminderApp.payment_templates,owner)
+            def confirm(window):
+                self.assertTrue(owner._payment_import_running)
+                self.assertTrue(app.ReminderApp._company_switch_blocked(owner))
+                editor=window._payment_editor
+                self.assertIsNotNone(editor.document)
+                editor.layout=bank_layout();editor.name.set('Example bank')
+                editor.record.set('2');editor.test_page()
+                self.assertIn('ignoreras',editor.status.get())
+                editor.confirm_import()
+            owner.wait_window=Mock(side_effect=confirm)
+            try:
+                with patch.object(app,'monitor_work_area',return_value=(0,0,1100,800)),patch.object(dialogs,'askyesno',return_value=True),patch.object(dialogs,'showerror') as error,patch.object(app.messagebox,'showerror',create=True) as app_error:
+                    app.ReminderApp.read_payment_pdfs(owner,paths=[path])
+                    owner.wait_window.assert_called_once()
+                    self.assertFalse(owner._payment_import_running)
+                    error.assert_not_called();app_error.assert_not_called()
+                    store=TemplateStore(app.connect)
+                    with bank_document('7000','C27-19') as doc:
+                        self.assertIsNotNone(store.match(doc))
+                    for window in windows:
+                        if window.winfo_exists():window.destroy()
+                    owner.wait_window.reset_mock()
+                    app.ReminderApp.read_payment_pdfs(owner,paths=[path])
+                    owner.wait_window.assert_not_called()
+                    with app.connect() as db:
+                        self.assertEqual(db.execute('SELECT count(*) FROM invoices').fetchone()[0],0)
+            finally:
+                for window in windows:
+                    if window.winfo_exists():window.destroy()
+                for handler in app.logger.handlers[:]:app.logger.removeHandler(handler);handler.close()
+
     def test_main_layout_reserves_footer_and_real_ledger_scrollbars(self):
         AccessibleStyle(ttk.Style(self.root),tkfont).apply(1.0)
         import ast

@@ -47,11 +47,16 @@ def validate_layout(layout):
                 or any(type(v) not in (int, float) or not math.isfinite(v) or not 0 <= v <= 1 for v in rect)
                 or rect[0] >= rect[2] or rect[1] >= rect[3]):
             raise ValueError(_('Ogiltig betalningsmall.'))
-        key = (zone['page'], zone['field'])
+        record = zone.get('record', 0)
+        if type(record) is not int or not 0 <= record < 50:
+            raise ValueError(_('Ogiltig betalningsmall.'))
+        key = (zone['page'], record, zone['field'])
         if zone['field'] != 'ignore' and key in seen:
             raise ValueError(_('Ogiltig betalningsmall.'))
         seen.add(key)
         result['zones'].append({'field': zone['field'], 'page': zone['page'], 'rect': list(rect)})
+        if 'record' in zone:
+            result['zones'][-1]['record'] = record
     return result
 
 
@@ -63,6 +68,9 @@ class TemplateStore:
             db.execute('''CREATE TABLE IF NOT EXISTS payment_pdf_templates (
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT UNIQUE NOT NULL,
                 layout TEXT NOT NULL)''')
+            db.execute('''CREATE TABLE IF NOT EXISTS payment_template_examples (
+                template_id TEXT NOT NULL, signature TEXT NOT NULL,
+                PRIMARY KEY(template_id,signature))''')
 
     def list(self):
         with self.connect() as db:
@@ -89,6 +97,9 @@ class TemplateStore:
             duplicate = db.execute('SELECT id FROM payment_pdf_templates WHERE name_key=?', (name.casefold(),)).fetchone()
             if duplicate and duplicate[0] != identity:
                 raise ValueError(_('En betalningsmall med det namnet finns redan.'))
+            old = db.execute('SELECT layout FROM payment_pdf_templates WHERE id=?', (identity,)).fetchone()
+            if old and validate_layout(json.loads(old[0])) != layout:
+                db.execute('DELETE FROM payment_template_examples WHERE template_id=?', (identity,))
             identity = identity or uuid4().hex
             db.execute('''INSERT INTO payment_pdf_templates(id,name,name_key,layout) VALUES(?,?,?,?)
                 ON CONFLICT(id) DO UPDATE SET name=excluded.name,name_key=excluded.name_key,layout=excluded.layout''',
@@ -97,10 +108,45 @@ class TemplateStore:
 
     def delete(self, identity):
         with self.connect() as db:
+            db.execute('DELETE FROM payment_template_examples WHERE template_id=?', (identity,))
             db.execute('DELETE FROM payment_pdf_templates WHERE id=?', (identity,))
 
 
-def preview_page(document, layout, page_index):
+    def learn(self, identity, document):
+        """Called only after explicit human confirmation in the import editor."""
+        from payment_import import confirmed_reading
+        name, layout = self.load(identity)
+        rows,signature = confirmed_reading(document,layout)
+        with self.connect() as db:
+            db.execute('INSERT OR IGNORE INTO payment_template_examples VALUES(?,?)', (identity,signature))
+            db.execute('''DELETE FROM payment_template_examples WHERE template_id=? AND rowid NOT IN
+                (SELECT rowid FROM payment_template_examples WHERE template_id=? ORDER BY rowid DESC LIMIT 50)''', (identity,identity))
+        return rows
+
+    def match(self, document):
+        """Exact confirmed static-layout evidence only; ambiguity stays review."""
+        from payment_import import document_signature, read_document, ready_to_reuse
+        matches = []
+        with self.connect() as db:
+            learned = {row[0] for row in db.execute('SELECT DISTINCT template_id FROM payment_template_examples')}
+        for identity, name in self.list():
+            if identity not in learned:
+                continue
+            name, layout = self.load(identity)
+            if any(z['page'] >= len(document) for z in layout['zones']) or any(p >= len(document) for p in layout['ignored_pages']):
+                continue
+            signature = document_signature(document, layout)
+            if signature is None:continue
+            with self.connect() as db:
+                known = db.execute('SELECT 1 FROM payment_template_examples WHERE template_id=? AND signature=?', (identity,signature)).fetchone()
+            if known:
+                rows = read_document(document, layout)
+                if ready_to_reuse(rows):
+                    matches.append((identity, rows))
+        return matches[0] if len(matches) == 1 else None
+
+
+def preview_page(document, layout, page_index, record_index=0):
     """Return raw selected field text, excluding *any* word touching an ignore.
 
     No OCR fallback, inferred references, amount parsing, invoice matching or
@@ -127,7 +173,7 @@ def preview_page(document, layout, page_index):
             words.append((rect, word[4], word[5:7]))
     values = {}
     for zone in zones:
-        if zone['field'] == 'ignore':
+        if zone['field'] == 'ignore' or zone.get('record',0) != record_index:
             continue
         area = absolute(zone['rect'])
         lines = []
