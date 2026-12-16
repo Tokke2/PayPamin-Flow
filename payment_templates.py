@@ -112,6 +112,10 @@ class TemplateStore:
             db.execute('DELETE FROM payment_pdf_templates WHERE id=?', (identity,))
 
 
+    def example_count(self,identity):
+        with self.connect() as db:
+            return db.execute('SELECT count(*) FROM payment_template_examples WHERE template_id=?',(identity,)).fetchone()[0]
+
     def recognition_key(self):
         """Invalidate cached reads after any saved rule or evidence changes."""
         import hashlib

@@ -151,6 +151,19 @@ class PaymentImportTests(unittest.TestCase):
         identity=self.store.save(None,'Unsafe',layout)
         with self.assertRaises(ValueError):self.store.learn(identity,self.doc)
 
+    def test_learning_status_counts_only_distinct_confirmed_variants(self):
+        self.assertEqual(self.store.example_count(self.identity),0)
+        self.store.match(self.doc)
+        self.assertEqual(self.store.example_count(self.identity),0)
+        self.store.learn(self.identity,self.doc)
+        self.store.learn(self.identity,self.doc)
+        self.assertEqual(self.store.example_count(self.identity),1)
+        with bank_document(heading='Another confirmed header') as doc:
+            self.store.learn(self.identity,doc)
+            self.assertEqual(self.store.match(doc)[0],self.identity)
+        self.assertEqual(self.store.example_count(self.identity),2)
+        self.assertEqual(self.store.match(self.doc)[0],self.identity)
+
     def test_no_invoice_writes_or_source_file_changes(self):
         with self.connect() as db:
             db.execute('CREATE TABLE invoices(id INTEGER PRIMARY KEY,paid INTEGER)')

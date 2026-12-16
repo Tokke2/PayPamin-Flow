@@ -539,6 +539,67 @@ class RealTkAccessibilityTests(unittest.TestCase):
                 self.assertIsNone(editor.photo)
                 self.assertIsNone(editor.render_job)
 
+    def test_payment_zoom_keeps_cursor_point_and_marked_pdf_coordinates(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from i18n import _,set_language
+        from payment_template_ui import PaymentTemplateEditor
+        from payment_templates import TemplateStore
+        from test_payment_import import bank_document
+        from test_payment_templates import factory,rectangle
+        set_language('sv')
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'Transaktioner_zoom.pdf'
+            with bank_document() as doc:doc.save(path)
+            window=self.track(tk.Toplevel(self.root));window.geometry('1000x740+10+10')
+            editor=PaymentTemplateEditor(window,TemplateStore(factory(Path(folder)/'company.sqlite')),_)
+            window.update()
+            with patch.object(editor.messagebox,'showerror') as error,patch.object(editor.messagebox,'askyesno',return_value=True):
+                editor.load_pdf(path);window.update();editor.fit_page()
+                initial_scale=editor.scale
+                editor.set_zoom(3.0)
+                self.assertGreater(editor.scale,initial_scale)
+                editor.canvas.xview_moveto(0.15);editor.canvas.yview_moveto(0.10)
+                x,y=100,100
+                point=(editor.canvas.canvasx(x)/editor.scale,editor.canvas.canvasy(y)/editor.scale)
+                self.assertEqual(editor.zoom_wheel(SimpleNamespace(delta=120,x=x,y=y)),'break')
+                self.assertEqual(editor.zoom,3.25)
+                self.assertLess(abs(editor.canvas.canvasx(x)-point[0]*editor.scale),4)
+                self.assertLess(abs(editor.canvas.canvasy(y)-point[1]*editor.scale),4)
+                self.assertEqual(editor.zoom_wheel(SimpleNamespace(num=5,delta=0,x=x,y=y)),'break')
+                self.assertEqual(editor.zoom,3.0)
+                rect=rectangle(editor.document[0],'6585')
+                page=editor.document[0]
+                width,height=page.rect.width*editor.scale,page.rect.height*editor.scale
+                editor.canvas.xview_moveto(max(0,(rect[0]*width-30)/editor.photo.width()))
+                editor.canvas.yview_moveto(max(0,(rect[1]*height-30)/editor.photo.height()))
+                origin=(editor.canvas.canvasx(0),editor.canvas.canvasy(0))
+                editor.start_draw(SimpleNamespace(x=rect[0]*width-origin[0],y=rect[1]*height-origin[1]))
+                editor.end_draw(SimpleNamespace(x=rect[2]*width-origin[0],y=rect[3]*height-origin[1]))
+                self.assertEqual(editor.results['reference'].get(),'6585')
+                saved=editor.layout['zones'][0]['rect'][:]
+                for index,(actual,expected) in enumerate(zip(saved,rect)):
+                    self.assertAlmostEqual(actual,expected,delta=2/(width if index%2==0 else height))
+                editor.set_zoom(6.0)
+                self.assertEqual(editor.zoom_percent.get(),'600 %')
+                self.assertEqual(editor.layout['zones'][0]['rect'],saved)
+                editor.zoom_percent.set('200 %');editor.zoom_choice.event_generate('<<ComboboxSelected>>')
+                self.assertEqual(editor.zoom,2.0)
+                editor.zoom_in_button.invoke();self.assertEqual(editor.zoom,2.25)
+                editor.zoom_out_button.invoke();self.assertEqual(editor.zoom,2.0)
+                self.assertTrue(window.bind('<Control-equal>'))
+                editor.fit_button.invoke()
+                self.assertEqual(editor.zoom,1.0)
+                self.assertEqual(editor.zoom_percent.get(),'100 %')
+                self.assertEqual(editor.results['reference'].get(),'6585')
+                self.assertEqual(editor.layout['zones'][0]['rect'],saved)
+                self.assertEqual(editor.store.list(),[])
+                self.assertIn('0',editor.learning_status.get())
+                error.assert_not_called()
+                editor.close()
+
     def test_payment_intake_opens_review_then_learns_only_after_confirmation(self):
         import tempfile
         from pathlib import Path

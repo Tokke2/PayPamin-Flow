@@ -121,6 +121,17 @@ class PaymentTemplateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.save(identity,'Missing',self.layout)
 
+    def test_more_than_ten_named_templates_persist_and_remain_editable(self):
+        identities=[self.store.save(None,f'Bank {number:02d}',self.layout) for number in range(15)]
+        reopened=TemplateStore(self.connect)
+        self.assertEqual(len(reopened.list()),15)
+        for identity in identities:
+            self.assertEqual(reopened.load(identity)[1],self.layout)
+        reopened.save(identities[10],'Bank updated',self.layout)
+        self.assertEqual(reopened.load(identities[10])[0],'Bank updated')
+        self.assertEqual(len(reopened.list()),15)
+        self.assertEqual(reopened.example_count(identities[10]),0)
+
     def test_invalid_layouts_fail_and_do_not_overwrite_saved_template(self):
         identity = self.store.save(None,'Bank Example',self.layout)
         invalid = [None, {}, dict(self.layout,format=2),dict(self.layout,format=True),

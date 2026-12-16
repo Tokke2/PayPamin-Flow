@@ -60,23 +60,37 @@ class PaymentTemplateEditor:
         body.columnconfigure(0, weight=1); body.columnconfigure(1, weight=0)
         body.rowconfigure(0, weight=1)
         pdf = ttk.Frame(body); pdf.grid(row=0, column=0, sticky='nsew')
-        pdf.columnconfigure(0, weight=1); pdf.rowconfigure(1, weight=1)
+        pdf.columnconfigure(0, weight=1); pdf.rowconfigure(2, weight=1)
         navigation = ttk.Frame(pdf); navigation.grid(row=0, column=0, columnspan=2, sticky='ew')
         self.page_label = ttk.Label(navigation, text=''); self.page_label.pack(side='left', padx=4)
-        for label, command in (('◀', lambda: self.change_page(-1)), ('▶', lambda: self.change_page(1)),
-                               ('−', lambda: self.change_zoom(-0.25)), ('+', lambda: self.change_zoom(0.25))):
+        for label, command in (('◀', lambda: self.change_page(-1)), ('▶', lambda: self.change_page(1))):
             ttk.Button(navigation, text=label, width=3, command=command).pack(side='left', padx=2)
+        zoom_bar=ttk.Frame(pdf);zoom_bar.grid(row=1,column=0,columnspan=2,sticky='ew',pady=4)
+        self.zoom_percent=tk.StringVar(master=window,value='100 %')
+        self.zoom_choice=ttk.Combobox(zoom_bar,state='readonly',textvariable=self.zoom_percent,values=[f'{n} %' for n in (50,75,100,125,150,200,300,400,600)],width=7)
+        self.zoom_choice.bind('<<ComboboxSelected>>',lambda e:self.set_zoom(float(self.zoom_percent.get().split()[0])/100))
+        self.zoom_in_button=ttk.Button(zoom_bar,text=translate('Zooma in'),command=lambda:self.change_zoom(0.25))
+        self.zoom_out_button=ttk.Button(zoom_bar,text=translate('Zooma ut'),command=lambda:self.change_zoom(-0.25))
+        self.fit_button=ttk.Button(zoom_bar,text=translate('Anpassa sida'),command=self.fit_page)
+        self.zoom_actions=ResponsiveActions(zoom_bar,(self.zoom_out_button,self.zoom_choice,self.zoom_in_button,self.fit_button),ttk.Frame,gap=4,row_gap=4)
         self.canvas = tk.Canvas(pdf, background='#eeeeee', highlightthickness=1, width=400, height=300)
-        self.canvas.grid(row=1, column=0, sticky='nsew')
+        self.canvas.grid(row=2, column=0, sticky='nsew')
         vertical = ttk.Scrollbar(pdf, orient='vertical', command=self.canvas.yview)
-        vertical.grid(row=1, column=1, sticky='ns')
+        vertical.grid(row=2, column=1, sticky='ns')
         horizontal = ttk.Scrollbar(pdf, orient='horizontal', command=self.canvas.xview)
-        horizontal.grid(row=2, column=0, sticky='ew')
+        horizontal.grid(row=3, column=0, sticky='ew')
         self.canvas.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
         self.canvas.bind('<Configure>', self.queue_render)
         self.canvas.bind('<ButtonPress-1>', self.start_draw)
         self.canvas.bind('<B1-Motion>', self.move_draw)
         self.canvas.bind('<ButtonRelease-1>', self.end_draw)
+        for sequence in ('<Control-MouseWheel>','<Control-Button-4>','<Control-Button-5>'):
+            self.canvas.bind(sequence,self.zoom_wheel)
+        for sequence in ('<Control-plus>','<Control-equal>','<Control-KP_Add>'):
+            self.window.bind(sequence,lambda e:self.zoom_key(0.25),add='+')
+        for sequence in ('<Control-minus>','<Control-KP_Subtract>'):
+            self.window.bind(sequence,lambda e:self.zoom_key(-0.25),add='+')
+        self.window.bind('<Control-0>',lambda e:self.fit_page(),add='+')
         sidebar = ttk.Frame(body, width=310); sidebar.grid(row=0, column=1, sticky='nsew', padx=(8,0))
         sidebar.grid_propagate(False)
         self.surface = ScrollableForm(sidebar, tk, ttk, padding=6)
@@ -107,13 +121,21 @@ class PaymentTemplateEditor:
         ttk.Label(form, text=translate('Fasta områden per sida, inte automatisk tabelläsning. Skannade bilder utan textlager kräver OCR och kan inte läsas i denna vy.'), wraplength=270, justify='left').pack(fill='x', pady=12)
         rule=ttk.Label(form,text=translate('C/IF + tvåsiffrigt årtal ignoreras per betalning, även äldre år. Endast numeriska referenser räknas som Fortnox. Annat kräver granskning.'),wraplength=270,justify='left')
         rule.pack(fill='x',pady=8)
+        ttk.Label(form,text=translate('Zoom: Ctrl + mushjul eller Ctrl +/−. Ctrl+0 anpassar sidan. 100 % betyder anpassad sida. Rutorna följer PDF:en vid zoomning.'),wraplength=270,justify='left').pack(fill='x',pady=8)
+        self.learning_status=tk.StringVar(master=window)
+        ttk.Label(form,textvariable=self.learning_status,wraplength=270,justify='left').pack(fill='x',pady=8)
         self.refresh_templates()
         self.dirty = False
 
     def mark_dirty(self):
         self.dirty = True
 
+    def update_learning_status(self):
+        count=self.store.example_count(self.identity) if self.identity is not None else 0
+        self.learning_status.set(self._('Bekräftade layoutvarianter: {count}. Mallar förbättras med dina bekräftade rättningar vid betalningsinläsning, inte med osäkra gissningar.',count=count))
+
     def refresh_templates(self):
+        self.update_learning_status()
         self.entries = self.store.list()
         self.templates.configure(values=[name for identity, name in self.entries])
         self.templates.set('')
@@ -134,6 +156,7 @@ class PaymentTemplateEditor:
         self.identity = None
         self.layout = {'format': 1, 'zones': [], 'ignored_pages': []}
         self.name.set(''); self.templates.set(''); self.dirty = False
+        self.update_learning_status()
         self.render()
         self.clear_results()
 
@@ -148,6 +171,7 @@ class PaymentTemplateEditor:
             name, layout = self.store.load(identity)
             self.identity, self.layout = identity, layout
             self.name.set(name); self.dirty = False
+            self.update_learning_status()
             self.render(); self.clear_results()
         except Exception as exc:
             self.error(exc)
@@ -266,10 +290,41 @@ class PaymentTemplateEditor:
             self.start = None
             self.render(); self.clear_results()
 
+    def zoom_key(self,delta):
+        self.change_zoom(delta)
+        return 'break'
+
+    def zoom_wheel(self,event):
+        direction=1 if getattr(event,'num',None)==4 or getattr(event,'delta',0)>0 else -1
+        if getattr(event,'num',None) not in (4,5) and not getattr(event,'delta',0):return 'break'
+        self.set_zoom(self.zoom+direction*0.25,anchor=(event.x,event.y))
+        return 'break'
+
     def change_zoom(self, delta):
-        self.zoom = min(3.0, max(0.5, self.zoom+delta))
-        self.start = None
+        self.set_zoom(self.zoom+delta)
+
+    def set_zoom(self,value,anchor=None):
+        value=min(6.0,max(0.5,value))
+        self.zoom_percent.set(f'{round(value*100)} %')
+        if self.document is None:
+            self.zoom=value;return
+        page=self.document[self.page]
+        old_width,old_height=page.rect.width*self.scale,page.rect.height*self.scale
+        x,y=anchor if anchor is not None else (min(self.canvas.winfo_width(),old_width)/2,min(self.canvas.winfo_height(),old_height)/2)
+        # Keep the PDF point under the cursor (or viewport centre) fixed.
+        u=max(0,min(1,self.canvas.canvasx(x)/old_width))
+        v=max(0,min(1,self.canvas.canvasy(y)/old_height))
+        self.zoom=value
         self.render()
+        if self.photo is None:return
+        self.canvas.xview_moveto((u*page.rect.width*self.scale-x)/self.photo.width())
+        self.canvas.yview_moveto((v*page.rect.height*self.scale-y)/self.photo.height())
+
+    def fit_page(self):
+        self.zoom=1.0
+        self.render()
+        self.canvas.xview_moveto(0);self.canvas.yview_moveto(0)
+        return 'break'
 
     def cancel_render(self):
         if self.render_job is not None:
@@ -282,6 +337,7 @@ class PaymentTemplateEditor:
 
     def render(self):
         self.cancel_render()
+        self.zoom_percent.set(f'{round(self.zoom*100)} %')
         self.canvas.delete('all'); self.photo = None; self.draft = None; self.start = None
         self.ignore_page.set(self.page in self.layout['ignored_pages'])
         if self.document is None:

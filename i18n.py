@@ -14,6 +14,12 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Zooma in": "Zoom in",
+    "Zooma ut": "Zoom out",
+    "Anpassa sida": "Fit page",
+    "Zoom: Ctrl + mushjul eller Ctrl +/−. Ctrl+0 anpassar sidan. 100 % betyder anpassad sida. Rutorna följer PDF:en vid zoomning.": "Zoom: Ctrl + mouse wheel or Ctrl +/−. Ctrl+0 fits the page. 100 % means fit page. Boxes stay aligned with the PDF when zooming.",
+    "Bekräftade layoutvarianter: {count}. Mallar förbättras med dina bekräftade rättningar vid betalningsinläsning, inte med osäkra gissningar.": "Confirmed layout variants: {count}. Templates improve through your confirmed corrections during payment reading, not uncertain guesses.",
+
     "Välj betalningsmapp…": "Choose payment folder…",
     "Skanna betalningsmapp": "Scan payment folder",
     "Betalningsmapp sparad": "Payment folder saved",

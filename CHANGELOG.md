@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.40
+
+- Make payment-template zoom explicit: labelled zoom buttons, 50–600% fit-relative choices, Fit page, Ctrl+wheel (including Linux wheel events), Ctrl+/− and Ctrl+0. Preserve the PDF point under the cursor/viewport centre; normalized read/ignore boxes remain unchanged during zoom and scrolling. Existing raster memory limits still apply.
+- Show the number of human-confirmed layout variants per template. Verify saving/reopening more than ten named templates and accumulating confirmed evidence without promoting guesses. Existing company isolation, invalidation on changed field positions and ambiguity review are unchanged.
+
 ## 0.7.39
 
 - Restrict payment intake to top-level Transaktioner*.pdf files (case-insensitive); ignore other filenames before PDF parsing. Existing C/IF per-payment exclusions and reviewed template learning remain unchanged.

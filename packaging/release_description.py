@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Välj en fast betalningsmapp per företag och skanna med knapp eller automatiskt kl. 08 och 20 lokal tid när appen körs. Endast Transaktioner*.pdf läses. Bekräftade oförändrade filer hoppas över automatiskt; osäkra underlag öppnar mallgranskningen. Ingen automatisk betalmarkering.
+Tydligare zoom i betalningsmallar: zoomknappar, procentval, Ctrl+mushjul och Anpassa sida. Fler än tio namngivna mallar stöds, med visning av bekräftade layoutvarianter. Inlärning kräver fortfarande din bekräftelse; inga fakturor betalmarkeras automatiskt.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.
