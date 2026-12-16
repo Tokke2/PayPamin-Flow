@@ -14,6 +14,25 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Företagets logotyp på reskontran": "Company logo on the ledger",
+    "SVG-logotyp vald: {path}": "SVG logo selected: {path}",
+    "Ingen företagslogotyp vald. Utskriften fungerar även utan logotyp.": "No company logo selected. Printing also works without a logo.",
+    "Välj företagets SVG-logotyp": "Choose the company SVG logo",
+    "Företagslogotyp": "Company logo",
+    "Ta bort kopplingen till företagets logotyp? Originalfilen och leverantörernas logotyper behålls.": "Remove the company logo link? The original file and supplier logos will be kept.",
+    "Välj SVG-logotyp…": "Choose SVG logo…",
+    "Ta bort företagslogotyp": "Remove company logo",
+    "Kundreskontra — {company}": "Customer ledger — {company}",
+    "Företagslogotypen får inte vara en symbolisk länk.": "The company logo must not be a symbolic link.",
+    "SVG-filen är för stor (högst 5 MB).": "The SVG file is too large (maximum 5 MB).",
+    "SVG får inte innehålla DTD eller entitetsdeklarationer.": "SVG must not contain DTD or entity declarations.",
+    "Filen är ingen giltig UTF-8-kodad SVG.": "The file is not valid UTF-8 SVG.",
+    "Filen är ingen giltig SVG.": "The file is not valid SVG.",
+    "SVG-filen innehåller för många objekt.": "The SVG file contains too many objects.",
+    "SVG-logotypen måste vara lokal vektorgrafik utan skript, bilder eller externa resurser.": "The SVG logo must be local vector graphics without scripts, images or external resources.",
+    "SVG-logotypen saknar giltig grafik eller storlek.": "The SVG logo has no valid graphics or dimensions.",
+    "Välj en SVG-fil för företagslogotypen.": "Choose an SVG file for the company logo.",
+
     "Zooma in": "Zoom in",
     "Zooma ut": "Zoom out",
     "Anpassa sida": "Fit page",

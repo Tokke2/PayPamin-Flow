@@ -279,6 +279,8 @@ def write_pdf(
     *,
     title: str | None = None,
     export_date: date | None = None,
+    logo_path: str | Path | None = None,
+    company_name: str | None = None,
 ) -> int:
     """Write a landscape A4 customer ledger PDF with reminder counts and dates."""
     from reportlab.lib import colors
@@ -287,6 +289,10 @@ def write_pdf(
     from reportlab.lib.units import mm
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+    drawing = None
+    if logo_path is not None:
+        from company_logo import read_drawing
+        drawing = read_drawing(logo_path)
     items = list(records)
     target = Path(path)
     if target.parent and not target.parent.exists():
@@ -328,7 +334,7 @@ def write_pdf(
 
     doc = SimpleDocTemplate(
         str(target), pagesize=landscape(A4),
-        leftMargin=10 * mm, rightMargin=10 * mm, topMargin=10 * mm, bottomMargin=10 * mm,
+        leftMargin=10 * mm, rightMargin=10 * mm, topMargin=(34 if drawing is not None else 10) * mm, bottomMargin=10 * mm,
         title=heading_text,
     )
 
@@ -413,7 +419,24 @@ def write_pdf(
         Spacer(1, 1 * mm),
         table,
     ]
-    doc.build(story)
+    def draw_company_header(canvas, document):
+        if drawing is None:return
+        from reportlab.graphics import renderPDF
+        scale=min(55*mm/drawing.width,18*mm/drawing.height)
+        width,height=drawing.width*scale,drawing.height*scale
+        canvas.saveState()
+        try:
+            canvas.translate(document.leftMargin,document.pagesize[1]-10*mm-height)
+            canvas.scale(scale,scale)
+            renderPDF.draw(drawing,canvas,0,0)
+        finally:
+            canvas.restoreState()
+        if company_name:
+            heading=Paragraph(xml_escape(company_name),title_style)
+            available=document.width-width-5*mm
+            _,height=heading.wrap(available,18*mm)
+            heading.drawOn(canvas,document.leftMargin+width+5*mm,document.pagesize[1]-10*mm-height)
+    doc.build(story,onFirstPage=draw_company_header,onLaterPages=draw_company_header)
     return len(items)
 
 
@@ -424,9 +447,11 @@ def write(
     *,
     title: str | None = None,
     export_date: date | None = None,
+    logo_path: str | Path | None = None,
+    company_name: str | None = None,
 ) -> int:
     """Write records to ``path`` as CSV or PDF depending on the file extension."""
     target = Path(path)
     if target.suffix.lower() == ".pdf":
-        return write_pdf(target, records, title=title, export_date=export_date)
+        return write_pdf(target, records, title=title, export_date=export_date,logo_path=logo_path,company_name=company_name)
     return write_csv(target, records, columns=columns)

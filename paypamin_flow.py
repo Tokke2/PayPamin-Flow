@@ -182,6 +182,7 @@ from accessibility import (
     system_high_contrast,
 )
 from company_profiles import CompanyRegistry, PROFILE_ENV, DEFAULT_NAME, switch_company
+import company_logo
 from quiet_faults import log_summary, report_fault
 
 IMPORT_WATCH_INTERVAL_MS = 3000
@@ -3471,6 +3472,12 @@ class ReminderApp(tk.Tk):
         name_entry=ttk.Entry(name_form,textvariable=name_var,width=24)
         name_entry.grid(row=0,column=1,sticky='ew')
         management=ttk.Frame(selection);management.pack(fill='x')
+        logo_group=ttk.LabelFrame(form,text=_('Företagets logotyp på reskontran'),padding=space.gap);logo_group.pack(fill='x',pady=(0,space.section))
+        logo_status=tk.StringVar(master=w)
+        logo_label=ttk.Label(logo_group,textvariable=logo_status,wraplength=480,justify='left')
+        logo_label.pack(fill='x',pady=(0,space.gap))
+        logo_label.bind('<Configure>',lambda e:logo_label.configure(wraplength=max(120,e.width)))
+        logo_actions=ttk.Frame(logo_group);logo_actions.pack(fill='x')
         folder_group=ttk.LabelFrame(form,text=_('Företagets importmapp'),padding=space.gap);folder_group.pack(fill='x')
         folder=tk.StringVar()
         instructions=tk.StringVar()
@@ -3481,6 +3488,9 @@ class ReminderApp(tk.Tk):
         def selected():
             index=combo.current()
             return profiles[index] if 0<=index<len(profiles) else None
+        def update_logo(paths):
+            logo=company_logo.configured_logo(paths.svg_dir)
+            logo_status.set(_('SVG-logotyp vald: {path}',path=logo) if logo else _('Ingen företagslogotyp vald. Utskriften fungerar även utan logotyp.'))
         def show_folder(event=None):
             profile=selected()
             if profile is not None:
@@ -3488,6 +3498,7 @@ class ReminderApp(tk.Tk):
                 folder.set(_('Importmapp: {path}',path=paths.import_dir))
                 instructions.set(company_import_instructions(profile.name,paths.import_dir))
                 name_var.set(profile.name)
+                update_logo(paths)
         def reload(identity=CURRENT_COMPANY.id):
             profiles[:]=COMPANY_REGISTRY.profiles()
             combo.configure(values=[_(p.name) if p.name==DEFAULT_NAME else p.name for p in profiles])
@@ -3528,6 +3539,34 @@ class ReminderApp(tk.Tk):
             except Exception as exc:
                 logger.exception('Could not open company import directory')
                 messagebox.showerror(_('Företagsprofiler'),str(exc),parent=w)
+        def choose_company_logo():
+            profile=selected()
+            if profile is None:return
+            source=filedialog.askopenfilename(parent=w,title=_('Välj företagets SVG-logotyp'),filetypes=[('SVG','*.svg')])
+            if not source:return
+            try:
+                paths=COMPANY_REGISTRY.paths(profile.id,APP_FOLDER,getattr(sys,'frozen',False))
+                company_logo.set_logo(paths.svg_dir,source)
+                update_logo(paths)
+                log_activity('company','ledger_logo_selected','completed',company_id=profile.id)
+            except Exception as exc:
+                logger.exception('Could not set company ledger logo')
+                messagebox.showerror(_('Företagslogotyp'),str(exc),parent=w)
+        def remove_company_logo():
+            profile=selected()
+            if profile is None:return
+            if not messagebox.askyesno(_('Företagslogotyp'),_('Ta bort kopplingen till företagets logotyp? Originalfilen och leverantörernas logotyper behålls.'),parent=w):return
+            try:
+                paths=COMPANY_REGISTRY.paths(profile.id,APP_FOLDER,getattr(sys,'frozen',False))
+                company_logo.remove_logo(paths.svg_dir)
+                update_logo(paths)
+                log_activity('company','ledger_logo_removed','completed',company_id=profile.id)
+            except Exception as exc:
+                logger.exception('Could not remove company ledger logo')
+                messagebox.showerror(_('Företagslogotyp'),str(exc),parent=w)
+        choose_logo_button=ttk.Button(logo_actions,text=_('Välj SVG-logotyp…'),command=choose_company_logo)
+        remove_logo_button=ttk.Button(logo_actions,text=_('Ta bort företagslogotyp'),command=remove_company_logo)
+        ResponsiveActions(logo_actions,(choose_logo_button,remove_logo_button),ttk.Frame,gap=space.gap,row_gap=space.row)
         def scan_selected():
             profile=selected()
             if profile is not None:
@@ -5660,7 +5699,9 @@ class ReminderApp(tk.Tk):
             selected=str(Path(selected).with_suffix('.pdf'))
         columns=[(key,_(label)) for key,label in ledger_export.COLUMNS]
         try:
-            written=ledger_export.write(selected,records,columns=columns,title=_('Kundreskontra — PayPamin Flow'))
+            name=ReminderApp.active_company_name(self)
+            logo=company_logo.configured_logo(SVG_DIR) if Path(selected).suffix.lower()=='.pdf' else None
+            written=ledger_export.write(selected,records,columns=columns,title=_('Kundreskontra — {company}',company=name),logo_path=logo,company_name=name)
         except Exception as exc:
             logger.exception('Ledger export failed')
             messagebox.showerror(_('Kunde inte exportera'),_('Reskontrafilen kunde inte skrivas: {error}',error=exc),parent=self)

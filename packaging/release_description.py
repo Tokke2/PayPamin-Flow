@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Tydligare zoom i betalningsmallar: zoomknappar, procentval, Ctrl+mushjul och Anpassa sida. Fler än tio namngivna mallar stöds, med visning av bekräftade layoutvarianter. Inlärning kräver fortfarande din bekräftelse; inga fakturor betalmarkeras automatiskt.
+Välj en egen SVG-logotyp i företagsprofilen. Aktivt företags logotyp och namn följer med på varje sida när reskontran skrivs ut eller exporteras till PDF. Logotyperna kopieras säkert per företag och ingår i säkerhetskopior.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.

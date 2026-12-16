@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.41
+
+- Link a company-owned SVG logo from the selected company profile, with explicit selection/removal and no supplier-template dependency. Validate before atomic local copy, isolate per company and include the managed file in existing backups. Reject scripts, external resources and embedded raster images.
+- Embed the active company’s vector logo and name in a reserved header on every printed/exported ledger PDF page. Preserve aspect ratio and table space; retain logo-free printing and CSV behaviour. Invalid logo/report failures preserve the previous files. No invoice, fee, payment or historical snapshot data is changed.
+
 ## 0.7.40
 
 - Make payment-template zoom explicit: labelled zoom buttons, 50–600% fit-relative choices, Fit page, Ctrl+wheel (including Linux wheel events), Ctrl+/− and Ctrl+0. Preserve the PDF point under the cursor/viewport centre; normalized read/ignore boxes remain unchanged during zoom and scrolling. Existing raster memory limits still apply.

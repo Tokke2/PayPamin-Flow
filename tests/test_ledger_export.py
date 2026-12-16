@@ -361,6 +361,26 @@ class LedgerExportCommandTests(unittest.TestCase):
         self.assertEqual(open_nos, ["7001", "7003"])
         self.assertEqual(reminded_nos, ["7001", "7002"])
 
+    def test_printable_export_uses_active_company_logo_not_another_profile(self):
+        import company_logo
+        from test_company_logo import SVG
+        source=self.workspace/'logo.svg';source.write_bytes(SVG)
+        company_logo.set_logo(self.app.SVG_DIR,source)
+        self.app.COMPANY_REGISTRY.rename(self.app.CURRENT_COMPANY.id,'Example Active')
+        other=self.app.COMPANY_REGISTRY.create('Example Other')
+        source.write_bytes(SVG.replace(b'#ff00ff',b'#00ffff'))
+        company_logo.set_logo(self.app.COMPANY_REGISTRY.paths(other.id,self.app.APP_FOLDER).svg_dir,source)
+        target=self.workspace/'branded.pdf'
+        with patch.object(self.app,'open_path'),patch.object(self.app.messagebox,'showinfo',create=True):
+            result=self.app.ReminderApp.export_ledger(self.owner,scope='all',target_path=target,print_report=True)
+        self.assertEqual(result,target)
+        with fitz.open(target) as pdf:
+            self.assertIn('Example Active',pdf[0].get_text())
+            self.assertNotIn('Example Other',pdf[0].get_text())
+            fills=[drawing.get('fill') for drawing in pdf[0].get_drawings()]
+            self.assertIn((1.0,0.0,1.0),fills)
+            self.assertNotIn((0.0,1.0,1.0),fills)
+
     def test_pdf_export_writes_readable_landscape_ledger_report_with_reminders_and_dates(self):
         pdf_target = self.workspace / "export" / "reskontra.pdf"
         with (

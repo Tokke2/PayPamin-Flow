@@ -394,6 +394,14 @@ class RealTkAccessibilityTests(unittest.TestCase):
                     with patch.object(app.messagebox,'showerror',create=True) as error:
                         click('Spara företagsnamn');error.assert_called_once()
                     self.assertEqual(app.COMPANY_REGISTRY.current(company.id).name,'Example Renamed')
+                    from test_company_logo import SVG
+                    source=Path(folder)/'company-logo.svg';source.write_bytes(SVG)
+                    with patch.object(app.filedialog,'askopenfilename',create=True,return_value=str(source)):
+                        click('Välj SVG-logotyp…')
+                    own_svg=app.COMPANY_REGISTRY.paths(company.id,app.APP_FOLDER).svg_dir
+                    self.assertIsNotNone(app.company_logo.configured_logo(own_svg))
+                    self.assertIsNone(app.company_logo.configured_logo(app.SVG_DIR))
+                    self.assertEqual(app.COMPANY_REGISTRY.current().id,'default')
                     click('Byt till valt företag')
                     owner.start_company_switch.assert_called_once_with(company.id, window)
                     combo=next(w for w in widgets if isinstance(w,ttk.Combobox))
@@ -403,6 +411,11 @@ class RealTkAccessibilityTests(unittest.TestCase):
                     self.assertEqual(app.COMPANY_REGISTRY.current().name,'Example Active Renamed')
                     owner.title.assert_called_with(f'{app.APP_NAME} · Example Active Renamed')
                     self.assertTrue(any(isinstance(w,ttk.Label) and w.cget('text')=='Aktivt företag: Example Active Renamed' for w in widgets))
+                    combo.current(1);combo.event_generate('<<ComboboxSelected>>');window.update()
+                    with patch.object(app.messagebox,'askyesno',create=True,return_value=True):
+                        click('Ta bort företagslogotyp')
+                    self.assertIsNone(app.company_logo.configured_logo(own_svg))
+                    self.assertTrue(source.is_file())
             finally:
                 if getattr(owner,'_company_manager',None) is not None:
                     owner._company_manager.destroy()
