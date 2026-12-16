@@ -111,6 +111,20 @@ class CompanyImportGuidanceTests(unittest.TestCase):
                 self.app.logger.removeHandler(handler);handler.close()
         self.addCleanup(close_logs)
 
+    def test_open_import_folder_creates_active_nested_folder_only(self):
+        target=Path(self.temp.name)/'company'/'nested'/'import'
+        owner=SimpleNamespace()
+        with patch.object(self.app,'IMPORT_DIR',target),patch.object(self.app,'open_path') as opened:
+            self.app.ReminderApp.open_import_folder(owner)
+        self.assertTrue(target.is_dir())
+        opened.assert_called_once_with(target)
+
+    def test_open_folder_failure_is_reported_to_the_user(self):
+        with patch.object(self.app,'open_path',side_effect=PermissionError('locked')),patch.object(self.app.messagebox,'showerror',create=True) as error:
+            self.app.ReminderApp.open_import_folder(SimpleNamespace())
+        error.assert_called_once()
+        self.assertIn('locked',error.call_args.args[1])
+
     def test_guide_names_company_folder_and_pdf_export_without_copying(self):
         text=self.app.company_import_instructions('Example Alpha',Path('/example/import'))
         for expected in ('Example Alpha',str(Path('/example/import')),'PDF','ekonomiprogram','Inställningar'):

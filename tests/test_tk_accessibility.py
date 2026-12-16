@@ -383,8 +383,26 @@ class RealTkAccessibilityTests(unittest.TestCase):
                     self.assertTrue(path.is_dir())
                     self.assertNotEqual(path, app.IMPORT_DIR)
                     click('Öppna vald importmapp'); opened.assert_called_once_with(path)
+                    entry=next(w for w in widgets if w.winfo_class()=='TEntry')
+                    entry.delete(0,'end');entry.insert(0,'Example Renamed')
+                    click('Spara företagsnamn')
+                    self.assertEqual(app.COMPANY_REGISTRY.current(company.id).name,'Example Renamed')
+                    self.assertEqual(app.COMPANY_REGISTRY.paths(company.id,app.APP_FOLDER).import_dir,path)
+                    self.assertEqual(app.COMPANY_REGISTRY.current().id,'default')
+                    owner.start_company_switch.assert_not_called()
+                    entry.delete(0,'end')
+                    with patch.object(app.messagebox,'showerror',create=True) as error:
+                        click('Spara företagsnamn');error.assert_called_once()
+                    self.assertEqual(app.COMPANY_REGISTRY.current(company.id).name,'Example Renamed')
                     click('Byt till valt företag')
                     owner.start_company_switch.assert_called_once_with(company.id, window)
+                    combo=next(w for w in widgets if isinstance(w,ttk.Combobox))
+                    combo.current(0);combo.event_generate('<<ComboboxSelected>>');window.update()
+                    entry.delete(0,'end');entry.insert(0,'Example Active Renamed')
+                    click('Spara företagsnamn')
+                    self.assertEqual(app.COMPANY_REGISTRY.current().name,'Example Active Renamed')
+                    owner.title.assert_called_with(f'{app.APP_NAME} · Example Active Renamed')
+                    self.assertTrue(any(isinstance(w,ttk.Label) and w.cget('text')=='Aktivt företag: Example Active Renamed' for w in widgets))
             finally:
                 if getattr(owner,'_company_manager',None) is not None:
                     owner._company_manager.destroy()
@@ -488,6 +506,8 @@ class RealTkAccessibilityTests(unittest.TestCase):
             company=app.COMPANY_REGISTRY.create('Example Second')
             window.start_company_switch=Mock(return_value=False)
             window.company_profiles=Mock()
+            window.open_import_folder=Mock()
+            window.scan_import_folder=Mock()
             try:
                 with patch.object(app,'monitor_work_area',return_value=(0,0,1000,740)):
                     app.ReminderApp.build(window)
@@ -503,6 +523,15 @@ class RealTkAccessibilityTests(unittest.TestCase):
                 for width,height in ((1100,800),(940,700)):
                     window.geometry(f'{width}x{height}+10+10');window.update()
                     self.assertGreater(window.tree.winfo_height(),80)
+                    for button in (window.open_company_import_button,window.scan_company_import_button):
+                        self.assertTrue(button.winfo_ismapped())
+                        self.assertIn(button,prepare_focus_tree(window))
+                        self.assertGreater(button.winfo_width(),1)
+                        self.assertLessEqual(button.winfo_rootx()+button.winfo_width(),window.winfo_rootx()+window.winfo_width())
+                        self.assertLessEqual(button.winfo_rooty()+button.winfo_height(),window.tree.winfo_rooty())
+                    if width==1100:
+                        window.open_company_import_button.invoke();window.open_import_folder.assert_called_once_with()
+                        window.scan_company_import_button.invoke();window.scan_import_folder.assert_called_once_with()
                     menu_buttons=[w for w in window.winfo_children() for w in w.winfo_children() if isinstance(w,ttk.Menubutton)]
                     self.assertTrue(any(w.cget('text')=='Fler åtgärder' for w in menu_buttons))
                     more=next(w for w in menu_buttons if w.cget('text')=='Fler åtgärder')

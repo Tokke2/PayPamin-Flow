@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Byt företagsprofil via en rullista direkt i huvudfönstret. Aktivt företags egen importmapp visas under listan. Företagens fakturor, historik och inställningar hålls åtskilda med säkert företagsbyte.
+Direktknappar för att öppna och skanna aktivt företags importmapp. Redigera och spara företagsnamnet direkt i företagsprofilen. Företagens mappar och reskontror hålls fortsatt åtskilda.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.

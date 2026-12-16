@@ -14,6 +14,7 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Spara företagsnamn": "Save company name",
     "Aktivt företag": "Active company",
     "Skapa företagsprofil…": "Create company profile…",
     "Företagsprofil skapad": "Company profile created",

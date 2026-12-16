@@ -3282,6 +3282,12 @@ class ReminderApp(tk.Tk):
         self.company_import_label=ttk.Label(parent,style='CardSub.TLabel',wraplength=480,justify='left')
         self.company_import_label.grid(row=1,column=0,columnspan=3,sticky='ew',pady=(space.row,0))
         self.company_import_label.bind('<Configure>',lambda e:self.company_import_label.configure(wraplength=max(120,e.width)))
+        # Direct children of the card: these essential actions never depend on
+        # an overflow menu or a separate profile-management dialogue.
+        self.open_company_import_button=ttk.Button(parent,text=_('Öppna importmapp'),command=self.open_import_folder)
+        self.open_company_import_button.grid(row=2,column=0,sticky='w',pady=(space.row,0),padx=(0,space.gap))
+        self.scan_company_import_button=ttk.Button(parent,text=_('Skanna importmapp'),command=self.scan_import_folder,style='Accent.TButton')
+        self.scan_company_import_button.grid(row=2,column=1,columnspan=2,sticky='w',pady=(space.row,0))
         ReminderApp._refresh_company_selector(self)
 
     def _company_handoff_waiting(self):
@@ -3308,10 +3314,17 @@ class ReminderApp(tk.Tk):
         footer=ttk.Frame(w,padding=(space.page,space.gap));footer.pack(side='bottom',fill='x')
         ttk.Separator(w,orient='horizontal').pack(side='bottom',fill='x')
         surface=ScrollableForm(w,tk,ttk,padding=space.page);form=surface.form
-        ttk.Label(form,text=_('Aktivt företag: {name}',name=self.active_company_name()),style='Heading.TLabel',wraplength=520).pack(anchor='w',pady=(0,8))
+        active_heading=ttk.Label(form,text=_('Aktivt företag: {name}',name=self.active_company_name()),style='Heading.TLabel',wraplength=520)
+        active_heading.pack(anchor='w',pady=(0,8))
         ttk.Label(form,text=_('Varje företag har egen reskontra, inställningar, journal, logotyper och import-/exportmappar. Befintliga data ligger kvar i det första företaget. Bara det aktiva företagets importmapp bevakas.'),wraplength=520,justify='left').pack(fill='x',pady=(0,12))
         selection=ttk.LabelFrame(form,text=_('Välj företag'),padding=space.gap);selection.pack(fill='x',pady=(space.gap,space.section))
         combo=ttk.Combobox(selection,state='readonly',width=40);combo.pack(fill='x',pady=(0,space.gap))
+        name_var=tk.StringVar()
+        name_form=ttk.Frame(selection);name_form.pack(fill='x',pady=(0,space.gap))
+        name_form.grid_columnconfigure(1,weight=1)
+        ttk.Label(name_form,text=_('Företagets namn:')).grid(row=0,column=0,sticky='w',padx=(0,space.gap))
+        name_entry=ttk.Entry(name_form,textvariable=name_var,width=24)
+        name_entry.grid(row=0,column=1,sticky='ew')
         management=ttk.Frame(selection);management.pack(fill='x')
         folder_group=ttk.LabelFrame(form,text=_('Företagets importmapp'),padding=space.gap);folder_group.pack(fill='x')
         folder=tk.StringVar()
@@ -3329,6 +3342,7 @@ class ReminderApp(tk.Tk):
                 paths=COMPANY_REGISTRY.paths(profile.id,APP_FOLDER,getattr(sys,'frozen',False))
                 folder.set(_('Importmapp: {path}',path=paths.import_dir))
                 instructions.set(company_import_instructions(profile.name,paths.import_dir))
+                name_var.set(profile.name)
         def reload(identity=CURRENT_COMPANY.id):
             profiles[:]=COMPANY_REGISTRY.profiles()
             combo.configure(values=[_(p.name) if p.name==DEFAULT_NAME else p.name for p in profiles])
@@ -3350,12 +3364,13 @@ class ReminderApp(tk.Tk):
         def rename():
             profile=selected()
             if profile is None:return
-            name=simpledialog.askstring(_('Byt företagsnamn'),_('Företagets namn:'),initialvalue=profile.name,parent=w)
-            if name is None:return
+            name=name_var.get()
             try:
                 COMPANY_REGISTRY.rename(profile.id,name);reload(profile.id)
                 self.title(f'{APP_NAME} · {self.active_company_name()}')
+                active_heading.configure(text=_('Aktivt företag: {name}',name=self.active_company_name()))
                 ReminderApp._refresh_company_selector(self)
+                log_activity('company','renamed','completed',company_id=profile.id)
             except Exception as exc:
                 logger.exception('Could not rename company profile')
                 messagebox.showerror(_('Företagsprofiler'),str(exc),parent=w)
@@ -3375,8 +3390,8 @@ class ReminderApp(tk.Tk):
         w._create_profile=create
         combo.bind('<<ComboboxSelected>>',show_folder)
         create_button=ttk.Button(management,text=_('Skapa företagsprofil…'),command=create)
-        rename_button=ttk.Button(management,text=_('Byt företagsnamn…'),command=rename,style='Quiet.TButton')
-        ResponsiveActions(management,(create_button,rename_button),ttk.Frame,gap=space.gap,row_gap=space.row)
+        ttk.Button(name_form,text=_('Spara företagsnamn'),command=rename).grid(row=0,column=2,sticky='e',padx=(space.gap,0))
+        create_button.pack(anchor='w')
         ttk.Label(folder_group,textvariable=instructions,wraplength=480,justify='left').pack(fill='x',pady=(0,space.gap))
         import_actions=ttk.Frame(folder_group);import_actions.pack(fill='x')
         open_button=ttk.Button(import_actions,text=_('Öppna vald importmapp'),command=open_folder)
@@ -5211,7 +5226,7 @@ class ReminderApp(tk.Tk):
         def _bind_wrapping_action_bar(bar,buttons):
             return ResponsiveActions(bar,buttons,ttk.Frame,gap=space.gap,row_gap=space.row,horizontal_padding=space.page*2)
 
-        primary_actions=[('Skanna importmapp',self.scan_import_folder,'Accent.TButton'),('Öppna importmapp',self.open_import_folder,'Quiet.TButton'),('Öppna exportmapp',self.open_export_folder,'Quiet.TButton'),('Exportera reskontra',self.export_ledger,'TButton'),('Lägg till faktura-PDF',self.import_invoice,'TButton'),('Lägg till manuellt',self.add_invoice,'TButton'),('Skapa påminnelse',self.make_reminder,'TButton')]
+        primary_actions=[('Öppna exportmapp',self.open_export_folder,'Quiet.TButton'),('Exportera reskontra',self.export_ledger,'TButton'),('Lägg till faktura-PDF',self.import_invoice,'TButton'),('Lägg till manuellt',self.add_invoice,'TButton'),('Skapa påminnelse',self.make_reminder,'TButton')]
         secondary_actions=[('Redigera P1',self.edit_p1,'TButton'),('Redigera P2',self.edit_p2,'TButton'),('Markera som betald',self.mark_invoice_paid,'TButton'),('Ångra betalmarkering',self.undo_invoice_paid,'TButton'),('Ignorera / återaktivera',self.toggle_ignore,'TButton'),('Redigera vald',self.edit_invoice,'TButton'),('Visa samlad fellogg',self.open_log,'Quiet.TButton'),('Kopiera dagens loggar + olösta fel',self.copy_all_logs,'Quiet.TButton')]
         overflow_actions=[]
         if space.compact:
@@ -6952,9 +6967,12 @@ class ReminderApp(tk.Tk):
             self._import_scan_running=False
 
     def open_import_folder(self):
-        IMPORT_DIR.mkdir(exist_ok=True)
-        try:open_path(IMPORT_DIR)
-        except Exception:logger.exception('Could not open import folder')
+        try:
+            IMPORT_DIR.mkdir(parents=True,exist_ok=True)
+            open_path(IMPORT_DIR)
+        except Exception as exc:
+            logger.exception('Could not open import folder')
+            messagebox.showerror(_('Öppna importmapp'),str(exc),parent=self)
 
     def open_export_folder(self):
         EXPORT_DIR.mkdir(exist_ok=True)

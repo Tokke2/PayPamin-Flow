@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.36
+
+- Pin Open import folder and Scan import folder as direct buttons beside the active company’s folder, outside wrapping toolbars and menus. Retain existing scan/deduplication behaviour and company isolation; report folder-open failures in the UI.
+- Edit the selected profile’s name directly in the company manager and save it explicitly. Refresh the active heading, dropdown and window title without renaming company directories or moving invoice data.
+
 ## 0.7.35
 
 - Switch companies from a read-only dropdown in the main window. Refresh the list after creation/rename and when opened; keep the actual running company selected until a safe process handoff succeeds. Existing edit/import/update guards remain in force.
