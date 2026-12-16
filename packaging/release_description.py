@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Direktknappar för att öppna och skanna aktivt företags importmapp. Redigera och spara företagsnamnet direkt i företagsprofilen. Företagens mappar och reskontror hålls fortsatt åtskilda.
+Skapa betalningsmallar från PDF: markera fält att läsa, områden och sidor att ignorera och testa avläst text. Mallarna sparas per företag. Ingen automatisk betalregistrering eller mappbevakning ingår i detta steg.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.

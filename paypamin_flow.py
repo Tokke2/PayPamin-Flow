@@ -3301,6 +3301,27 @@ class ReminderApp(tk.Tk):
         ))
         return busy or any(child is not manager and child.winfo_class()=='Toplevel' for child in self.winfo_children())
 
+    def payment_templates(self):
+        """Edit payment reading rules only; no automatic ledger writes."""
+        existing=getattr(self,'_payment_template_window',None)
+        if existing is not None and existing.winfo_exists():
+            existing.lift();return
+        try:
+            from payment_templates import TemplateStore
+            from payment_template_ui import PaymentTemplateEditor
+            store=TemplateStore(connect)
+            window=self._new_toplevel(_('Betalningsmallar'))
+            self._payment_template_window=window
+            window._payment_editor=PaymentTemplateEditor(window,store,_)
+            x,y,width,height=preview_dialog_bounds(monitor_work_area(self),self._px(1200))
+            window.geometry(f'{width}x{height}{x:+d}{y:+d}')
+            self._prepare_modal_toplevel(window)
+        except Exception as exc:
+            logger.exception('Could not open payment template editor')
+            window=getattr(self,'_payment_template_window',None)
+            if window is not None and window.winfo_exists():window.destroy()
+            messagebox.showerror(_('Betalningsmallar'),str(exc),parent=self)
+
     def company_profiles(self,create_new=False):
         """Manage actual sender companies, not supplier invoice templates."""
         existing=getattr(self,'_company_manager',None)
@@ -5153,6 +5174,7 @@ class ReminderApp(tk.Tk):
         file_menu.add_separator()
         file_menu.add_command(label=_('Skapa företagsprofil…'),command=lambda:self.company_profiles(create_new=True))
         file_menu.add_command(label=_('Företagsprofiler…'),command=self.company_profiles)
+        file_menu.add_command(label=_('Betalningsmallar…'),command=self.payment_templates)
         file_menu.add_command(label=_('Papperskorg'),command=self.show_trash)
         file_menu.add_separator()
         file_menu.add_command(label=_('Dölj i systemfältet'),command=self.hide_to_tray)

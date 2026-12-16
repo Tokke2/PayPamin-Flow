@@ -1,0 +1,327 @@
+"""Visual payment PDF template editor; deliberately no payment posting path."""
+from __future__ import annotations
+
+import logging
+
+from accessibility import ScrollableForm, ResponsiveActions, preview_raster_scale
+from payment_templates import FIELDS, preview_page
+
+logger = logging.getLogger(__name__)
+
+
+class PaymentTemplateEditor:
+    def __init__(self, window, store, translate):
+        import tkinter as tk
+        from tkinter import ttk, filedialog, messagebox
+        self.tk, self.ttk, self.filedialog, self.messagebox = tk, ttk, filedialog, messagebox
+        self.window, self.store, self._ = window, store, translate
+        self.document = None
+        self.photo = None
+        self.page = 0
+        self.zoom = 1.0
+        self.scale = 1.0
+        self.render_job = None
+        self.start = None
+        self.draft = None
+        self.identity = None
+        self.dirty = False
+        self.layout = {'format': 1, 'zones': [], 'ignored_pages': []}
+        window.protocol('WM_DELETE_WINDOW', self.close)
+        window.bind('<Destroy>', self._destroyed, add='+')
+        top = ttk.Frame(window, padding=8); top.pack(fill='x')
+        top.columnconfigure(1, weight=1)
+        ttk.Label(top, text=translate('Betalningsmall:')).grid(row=0, column=0, sticky='w')
+        self.templates = ttk.Combobox(top, state='readonly', width=25)
+        self.templates.grid(row=0, column=1, sticky='ew', padx=8)
+        self.templates.bind('<<ComboboxSelected>>', self.load_template)
+        self.name = tk.StringVar(master=window)
+        ttk.Label(top, text=translate('Mallnamn:')).grid(row=1, column=0, sticky='w')
+        ttk.Entry(top, textvariable=self.name).grid(row=1, column=1, sticky='ew', padx=8, pady=4)
+        self.name.trace_add('write', lambda *args: self.mark_dirty())
+        actions = ttk.Frame(window, padding=(8, 0)); actions.pack(fill='x')
+        buttons = [ttk.Button(actions, text=translate(label), command=command) for label, command in (
+            ('Ny betalningsmall', self.new_template), ('Öppna betalnings-PDF…', self.open_pdf),
+            ('Spara mall', self.save), ('Ta bort mall', self.delete), ('Stäng', self.close))]
+        self.actions = ResponsiveActions(actions, buttons, ttk.Frame, gap=6, row_gap=4)
+        help_label = ttk.Label(window, text=translate('Välj ett fält och dra en ruta runt värdet. Gröna rutor läses, röda områden ignoreras. Mallar sparas endast för aktivt företag. Ingen betalning registreras här.'), wraplength=900, justify='left')
+        help_label.pack(fill='x', padx=8, pady=6)
+        help_label.bind('<Configure>', lambda e: help_label.configure(wraplength=max(150, e.width)))
+        self.status = tk.StringVar(master=window, value=translate('Öppna en PDF för att skapa eller testa en mall.'))
+        status_label = ttk.Label(window, textvariable=self.status, wraplength=900, justify='left')
+        status_label.pack(side='bottom', fill='x', padx=8, pady=6)
+        status_label.bind('<Configure>', lambda e: status_label.configure(wraplength=max(150, e.width)))
+        body = ttk.Frame(window, padding=8); body.pack(fill='both', expand=True)
+        body.columnconfigure(0, weight=1); body.columnconfigure(1, weight=0)
+        body.rowconfigure(0, weight=1)
+        pdf = ttk.Frame(body); pdf.grid(row=0, column=0, sticky='nsew')
+        pdf.columnconfigure(0, weight=1); pdf.rowconfigure(1, weight=1)
+        navigation = ttk.Frame(pdf); navigation.grid(row=0, column=0, columnspan=2, sticky='ew')
+        self.page_label = ttk.Label(navigation, text=''); self.page_label.pack(side='left', padx=4)
+        for label, command in (('◀', lambda: self.change_page(-1)), ('▶', lambda: self.change_page(1)),
+                               ('−', lambda: self.change_zoom(-0.25)), ('+', lambda: self.change_zoom(0.25))):
+            ttk.Button(navigation, text=label, width=3, command=command).pack(side='left', padx=2)
+        self.canvas = tk.Canvas(pdf, background='#eeeeee', highlightthickness=1, width=400, height=300)
+        self.canvas.grid(row=1, column=0, sticky='nsew')
+        vertical = ttk.Scrollbar(pdf, orient='vertical', command=self.canvas.yview)
+        vertical.grid(row=1, column=1, sticky='ns')
+        horizontal = ttk.Scrollbar(pdf, orient='horizontal', command=self.canvas.xview)
+        horizontal.grid(row=2, column=0, sticky='ew')
+        self.canvas.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
+        self.canvas.bind('<Configure>', self.queue_render)
+        self.canvas.bind('<ButtonPress-1>', self.start_draw)
+        self.canvas.bind('<B1-Motion>', self.move_draw)
+        self.canvas.bind('<ButtonRelease-1>', self.end_draw)
+        sidebar = ttk.Frame(body, width=310); sidebar.grid(row=0, column=1, sticky='nsew', padx=(8,0))
+        sidebar.grid_propagate(False)
+        self.surface = ScrollableForm(sidebar, tk, ttk, padding=6)
+        form = self.surface.form
+        ttk.Label(form, text=translate('Fält att markera'), style='Heading.TLabel').pack(anchor='w')
+        self.field = tk.StringVar(master=window, value=translate(FIELDS['reference']))
+        self.field_keys = list(FIELDS)
+        ttk.Combobox(form, state='readonly', textvariable=self.field,
+                     values=[translate(FIELDS[key]) for key in self.field_keys], width=24).pack(fill='x', pady=6)
+        self.ignore_page = tk.BooleanVar(master=window)
+        ttk.Checkbutton(form, text=translate('Ignorera hela sidan'), variable=self.ignore_page,
+                        command=self.toggle_ignore_page).pack(anchor='w', pady=4)
+        ttk.Button(form, text=translate('Ångra senaste rutan på sidan'), command=self.undo_zone).pack(fill='x', pady=4)
+        ttk.Button(form, text=translate('Testa mallen på aktuell sida'), command=self.test_page).pack(fill='x', pady=4)
+        ttk.Label(form, text=translate('Avläst text – inte bokförda betalningar'), wraplength=270, style='Heading.TLabel').pack(anchor='w', pady=6)
+        self.results = {}
+        for key, label in FIELDS.items():
+            if key == 'ignore':
+                continue
+            ttk.Label(form, text=translate(label), style='BodyBold.TLabel').pack(anchor='w', pady=(6,0))
+            value = tk.StringVar(master=window, value='—'); self.results[key] = value
+            ttk.Label(form, textvariable=value, wraplength=260, justify='left').pack(anchor='w')
+        ttk.Label(form, text=translate('Fasta områden per sida, inte automatisk tabelläsning. Skannade bilder utan textlager kräver OCR och kan inte läsas i denna vy.'), wraplength=270, justify='left').pack(fill='x', pady=12)
+        self.refresh_templates()
+        self.dirty = False
+
+    def mark_dirty(self):
+        self.dirty = True
+
+    def refresh_templates(self):
+        self.entries = self.store.list()
+        self.templates.configure(values=[name for identity, name in self.entries])
+        self.templates.set('')
+        for index, (identity, name) in enumerate(self.entries):
+            if identity == self.identity:
+                self.templates.current(index)
+
+    def confirm_discard(self):
+        return not self.dirty or self.messagebox.askyesno(self._('Betalningsmallar'), self._('Kasta osparade ändringar i betalningsmallen?'), parent=self.window)
+
+    def error(self, exc):
+        logger.error('Payment template operation failed: %s', exc, exc_info=True)
+        self.messagebox.showerror(self._('Betalningsmallar'), str(exc), parent=self.window)
+
+    def new_template(self):
+        if not self.confirm_discard():
+            return
+        self.identity = None
+        self.layout = {'format': 1, 'zones': [], 'ignored_pages': []}
+        self.name.set(''); self.templates.set(''); self.dirty = False
+        self.render()
+        self.clear_results()
+
+    def load_template(self, event=None):
+        index = self.templates.current()
+        if not 0 <= index < len(self.entries):
+            return
+        identity = self.entries[index][0]
+        if not self.confirm_discard():
+            self.refresh_templates(); return
+        try:
+            name, layout = self.store.load(identity)
+            self.identity, self.layout = identity, layout
+            self.name.set(name); self.dirty = False
+            self.render(); self.clear_results()
+        except Exception as exc:
+            self.error(exc)
+            self.refresh_templates()
+
+    def save(self):
+        try:
+            self.identity = self.store.save(self.identity, self.name.get(), self.layout)
+            self.dirty = False
+            self.refresh_templates()
+            self.status.set(self._('Betalningsmallen sparades. Inga fakturor har ändrats.'))
+        except Exception as exc:
+            self.error(exc)
+
+    def delete(self):
+        if self.identity is None:
+            return
+        if not self.messagebox.askyesno(self._('Betalningsmallar'), self._('Ta bort den sparade betalningsmallen?'), parent=self.window):
+            return
+        try:
+            self.store.delete(self.identity)
+            self.dirty = False
+            self.new_template(); self.refresh_templates()
+        except Exception as exc:
+            self.error(exc)
+
+    def open_pdf(self):
+        path = self.filedialog.askopenfilename(parent=self.window, title=self._('Öppna betalnings-PDF…'), filetypes=[('PDF', '*.pdf')])
+        if not path:
+            return
+        try:
+            self.load_pdf(path)
+        except Exception as exc:
+            self.error(exc)
+
+    def load_pdf(self, path):
+        import fitz
+        document = fitz.open(path)
+        if document.needs_pass or not len(document) or not document.is_pdf:
+            document.close()
+            raise ValueError(self._('Välj en olåst PDF med minst en sida.'))
+        self.cancel_render()
+        if self.document is not None:
+            self.document.close()
+        self.document, self.page, self.zoom = document, 0, 1.0
+        self.start = None
+        self.clear_results()
+        self.render()
+        self.status.set(self._('PDF öppnad. Markera fält eller testa en sparad mall.'))
+
+    def clear_results(self):
+        for value in self.results.values():
+            value.set('—')
+
+    def test_page(self):
+        self.clear_results()
+        if self.document is None:
+            return
+        try:
+            values = preview_page(self.document, self.layout, self.page)
+            for field, value in values.items():
+                self.results[field].set(value or self._('(ingen läsbar text)'))
+            self.status.set(self._('Sidan ignoreras.') if self.page in self.layout['ignored_pages'] else
+                            self._('Test klart. Kontrollera texten. Inga betalningar har registrerats.'))
+        except Exception as exc:
+            self.error(exc)
+
+    def toggle_ignore_page(self):
+        if self.document is None:
+            self.ignore_page.set(False); return
+        pages = set(self.layout['ignored_pages'])
+        if self.ignore_page.get():
+            pages.add(self.page)
+        else:
+            pages.discard(self.page)
+        self.layout['ignored_pages'] = sorted(pages)
+        self.dirty = True
+        self.draw_zones(); self.test_page()
+
+    def undo_zone(self):
+        for index in range(len(self.layout['zones'])-1, -1, -1):
+            if self.layout['zones'][index]['page'] == self.page:
+                del self.layout['zones'][index]
+                self.dirty = True
+                self.draw_zones(); self.test_page(); return
+
+    def change_page(self, delta):
+        if self.document is not None:
+            self.page = min(len(self.document)-1, max(0, self.page+delta))
+            self.start = None
+            self.render(); self.clear_results()
+
+    def change_zoom(self, delta):
+        self.zoom = min(3.0, max(0.5, self.zoom+delta))
+        self.start = None
+        self.render()
+
+    def cancel_render(self):
+        if self.render_job is not None:
+            self.window.after_cancel(self.render_job)
+            self.render_job = None
+
+    def queue_render(self, event=None):
+        self.cancel_render()
+        self.render_job = self.window.after(120, self.render)
+
+    def render(self):
+        self.cancel_render()
+        self.canvas.delete('all'); self.photo = None; self.draft = None; self.start = None
+        self.ignore_page.set(self.page in self.layout['ignored_pages'])
+        if self.document is None:
+            return
+        try:
+            import fitz
+            page = self.document[self.page]
+            self.scale = preview_raster_scale(page.rect.width, page.rect.height,
+                max(1, self.canvas.winfo_width()-8), max(1, self.canvas.winfo_height()-8), self.zoom)
+            pixmap = page.get_pixmap(matrix=fitz.Matrix(self.scale, self.scale), alpha=False)
+            self.photo = self.tk.PhotoImage(master=self.window, data=pixmap.tobytes('ppm'), format='PPM')
+            self.canvas.create_image(0, 0, image=self.photo, anchor='nw')
+            self.canvas.configure(scrollregion=(0,0,pixmap.width,pixmap.height))
+            self.page_label.configure(text=self._('Sida {page} av {pages}', page=self.page+1, pages=len(self.document)))
+            self.draw_zones()
+        except Exception as exc:
+            self.error(exc)
+
+    def draw_zones(self):
+        self.canvas.delete('zone')
+        if self.document is None:
+            return
+        page = self.document[self.page]
+        width, height = page.rect.width*self.scale, page.rect.height*self.scale
+        for zone in self.layout['zones']:
+            if zone['page'] != self.page:
+                continue
+            x0,y0,x1,y1 = zone['rect']
+            color = '#ae2222' if zone['field']=='ignore' else '#146c43'
+            self.canvas.create_rectangle(x0*width,y0*height,x1*width,y1*height,outline=color,width=2,tags='zone')
+            self.canvas.create_text(x0*width+3,y0*height+3,text=self._(FIELDS[zone['field']]),anchor='nw',fill=color,tags='zone')
+        if self.page in self.layout['ignored_pages']:
+            self.canvas.create_rectangle(1,1,width-1,height-1,outline='#ae2222',width=4,tags='zone')
+            self.canvas.create_text(12,12,text=self._('Sidan ignoreras.'),anchor='nw',fill='#ae2222',tags='zone')
+
+    def start_draw(self, event):
+        if self.document is None:
+            return
+        self.start = (self.canvas.canvasx(event.x), self.canvas.canvasy(event.y))
+        if self.draft is not None:
+            self.canvas.delete(self.draft)
+        x,y = self.start
+        self.draft = self.canvas.create_rectangle(x,y,x,y,outline='#ed6b24',width=2)
+
+    def move_draw(self, event):
+        if self.start is not None and self.draft is not None:
+            self.canvas.coords(self.draft, *self.start, self.canvas.canvasx(event.x), self.canvas.canvasy(event.y))
+
+    def end_draw(self, event):
+        if self.start is None or self.document is None:
+            return
+        page = self.document[self.page]
+        width,height = page.rect.width*self.scale,page.rect.height*self.scale
+        x,y = self.start
+        self.start = None
+        if self.draft is not None:
+            self.canvas.delete(self.draft); self.draft = None
+        x0,x1 = sorted((max(0,min(1,x/width)),max(0,min(1,self.canvas.canvasx(event.x)/width))))
+        y0,y1 = sorted((max(0,min(1,y/height)),max(0,min(1,self.canvas.canvasy(event.y)/height))))
+        if (x1-x0)*width < 4 or (y1-y0)*height < 4:
+            self.status.set(self._('Rutan blev för liten. Dra en större ruta.')); return
+        field = next(key for key in FIELDS if self._(FIELDS[key]) == self.field.get())
+        if field != 'ignore':
+            self.layout['zones'] = [z for z in self.layout['zones'] if (z['page'],z['field']) != (self.page,field)]
+        self.layout['zones'].append({'page':self.page,'field':field,'rect':[x0,y0,x1,y1]})
+        self.dirty = True
+        self.draw_zones(); self.test_page()
+
+    def release(self):
+        self.cancel_render()
+        if self.document is not None:
+            self.document.close(); self.document = None
+        self.photo = None
+
+    def _destroyed(self, event):
+        if event.widget is self.window:
+            self.release()
+
+    def close(self):
+        if self.confirm_discard():
+            self.release()
+            self.window.destroy()

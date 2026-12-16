@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.37
+
+- Add company-local payment PDF templates under File → Payment templates. Draw named read areas or multiple ignore areas, exclude whole pages, preview extracted text, and save/reopen/rename/delete templates. Ignore areas override read areas; only explicit page-specific selections are read.
+- Keep the editor separate from invoice templates and payment posting. This release previews text-layer PDFs only: no payment folder watcher, automatic matching/posting, repeated table-row extraction or OCR. Existing invoice imports are unchanged.
+
 ## 0.7.36
 
 - Pin Open import folder and Scan import folder as direct buttons beside the active company’s folder, outside wrapping toolbars and menus. Retain existing scan/deduplication behaviour and company isolation; report folder-open failures in the UI.

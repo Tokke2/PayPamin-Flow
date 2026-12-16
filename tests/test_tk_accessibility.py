@@ -476,6 +476,69 @@ class RealTkAccessibilityTests(unittest.TestCase):
             finally:
                 for handler in app.logger.handlers[:]:app.logger.removeHandler(handler);handler.close()
 
+    def test_payment_template_editor_draws_ignores_saves_and_reopens_without_posting(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from i18n import _,set_language
+        from payment_templates import TemplateStore
+        from payment_template_ui import PaymentTemplateEditor
+        from test_payment_templates import factory,example_document,rectangle
+        set_language('sv')
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'synthetic.pdf'
+            with example_document() as doc:doc.save(path)
+            store=TemplateStore(factory(Path(folder)/'company.sqlite'))
+            window=self.track(tk.Toplevel(self.root))
+            window.geometry('1000x740+10+10')
+            editor=PaymentTemplateEditor(window,store,_)
+            window.update()
+            with patch.object(editor.messagebox,'showerror') as error,patch.object(editor.messagebox,'askyesno',return_value=True):
+                editor.load_pdf(path);window.update();editor.render()
+                self.assertIsNotNone(editor.photo)
+                rect=rectangle(editor.document[0],'INV-4242')
+                def draw(box):
+                    page=editor.document[editor.page]
+                    width,height=page.rect.width*editor.scale,page.rect.height*editor.scale
+                    editor.canvas.xview_moveto(0);editor.canvas.yview_moveto(0)
+                    origin_x,origin_y=editor.canvas.canvasx(0),editor.canvas.canvasy(0)
+                    editor.start_draw(SimpleNamespace(x=box[0]*width-origin_x,y=box[1]*height-origin_y))
+                    editor.end_draw(SimpleNamespace(x=box[2]*width-origin_x,y=box[3]*height-origin_y))
+                draw(rect)
+                self.assertEqual(editor.results['reference'].get(),'INV-4242')
+                self.assertEqual(len(editor.canvas.find_withtag('zone')),2)
+                editor.field.set(_('Ignorera område'));draw(rect)
+                self.assertEqual(editor.results['reference'].get(),_('(ingen läsbar text)'))
+                editor.undo_zone()
+                self.assertEqual(editor.results['reference'].get(),'INV-4242')
+                editor.change_page(1)
+                editor.ignore_page.set(True);editor.toggle_ignore_page()
+                self.assertEqual(editor.status.get(),_('Sidan ignoreras.'))
+                editor.name.set('Example bank');editor.save()
+                identity=editor.identity
+                self.assertFalse(editor.dirty)
+                self.assertEqual(store.load(identity)[1]['ignored_pages'],[1])
+                old_document=editor.document
+                editor.load_pdf(path)
+                self.assertTrue(old_document.is_closed)
+                editor.test_page()
+                self.assertEqual(editor.results['reference'].get(),'INV-4242')
+                editor.new_template()
+                self.assertEqual(editor.layout['zones'],[])
+                editor.templates.current(0);editor.load_template()
+                self.assertEqual(editor.identity,identity)
+                editor.test_page()
+                self.assertEqual(editor.results['reference'].get(),'INV-4242')
+                editor.change_zoom(0.25)
+                self.assertTrue(editor.canvas.winfo_ismapped())
+                error.assert_not_called()
+                document=editor.document
+                editor.close()
+                self.assertTrue(document.is_closed)
+                self.assertIsNone(editor.photo)
+                self.assertIsNone(editor.render_job)
+
     def test_main_layout_reserves_footer_and_real_ledger_scrollbars(self):
         AccessibleStyle(ttk.Style(self.root),tkfont).apply(1.0)
         import ast
