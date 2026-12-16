@@ -1048,6 +1048,13 @@ class ResponsiveActions:
                                              sticky='w', padx=(0, self.gap if column < len(indexes)-1 else 0))
             for host in self.hosts[len(rows):]:
                 host.grid_remove()
+            # Buttons remain children of frame but are geometry-managed inside
+            # sibling row hosts (grid(in_=host)). Tk does not automatically
+            # raise those controls over hosts created later: opaque themed
+            # frames can cover entire toolbars while winfo_ismapped is true.
+            # Restore stacking after *all* hosts are created/reused on reflow.
+            for button in self.buttons:
+                button.lift()
             self.signature = signature
             return True
         except Exception:

@@ -426,7 +426,7 @@ class RealTkAccessibilityTests(unittest.TestCase):
         AccessibleStyle(ttk.Style(self.root),tkfont).apply(1.0)
         from accessibility import ResponsiveActions
         dialog = self.track(tk.Toplevel(self.root))
-        dialog.geometry('480x300+10+10')
+        dialog.geometry('480x300+10+10');dialog.lift()
         bar = ttk.Frame(dialog); bar.pack(fill='x', padx=12, pady=12)
         texts = ('Copy today’s logs and unresolved errors', 'Close', 'Save', 'Switch to selected company')
         buttons = [ttk.Button(bar,text=text) for text in texts]
@@ -436,6 +436,9 @@ class RealTkAccessibilityTests(unittest.TestCase):
             dialog.geometry(f'{width}x300+10+10'); dialog.update()
             for button in buttons:
                 self.assertGreater(button.winfo_height(), 1)
+                hit=dialog.winfo_containing(button.winfo_rootx()+button.winfo_width()//2,
+                                            button.winfo_rooty()+button.winfo_height()//2)
+                self.assertEqual(hit,button,'A mapped button must not be covered by its row host')
                 self.assertGreaterEqual(button.winfo_rootx(), bar.winfo_rootx())
                 self.assertLessEqual(button.winfo_rootx()+button.winfo_width(), bar.winfo_rootx()+bar.winfo_width()+1)
             self.assertFalse(controller.reflow())
@@ -784,10 +787,13 @@ class RealTkAccessibilityTests(unittest.TestCase):
                 window.start_company_switch.assert_called_once_with(company.id)
                 self.assertEqual(window.company_selector.current(),0)
                 for width,height in ((1100,800),(940,700)):
-                    window.geometry(f'{width}x{height}+10+10');window.update()
+                    window.geometry(f'{width}x{height}+10+10');window.lift();window.update()
                     self.assertGreater(window.tree.winfo_height(),80)
                     for button in (window.open_company_import_button,window.scan_company_import_button,window.payment_folder_button,window.payment_scan_button):
                         self.assertTrue(button.winfo_ismapped())
+                        hit=window.winfo_containing(button.winfo_rootx()+button.winfo_width()//2,
+                                                    button.winfo_rooty()+button.winfo_height()//2)
+                        self.assertEqual(hit,button,'Folder action must be visible and receive pointer clicks')
                         self.assertIn(button,prepare_focus_tree(window))
                         self.assertGreater(button.winfo_width(),1)
                         self.assertLessEqual(button.winfo_rootx()+button.winfo_width(),window.winfo_rootx()+window.winfo_width())

@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Matcha inbetalningen mot en faktura i en tydlig granskningsdialog. När du bekräftar kopplingen registreras betalningen: full betalning avslutar fakturan, delbetalning lämnar resten öppet. Beständigt dubblettskydd förhindrar dubbelregistrering. Osäkra underlag kräver fortfarande granskning.
+Rättar dolda verktygsknappar: Skanna importmapp, Välj betalningsmapp och Skanna betalningsmapp ska inte längre täckas av verktygsradens bakgrund. Samma rättning gäller andra radbrutna knapprader. Inga företags- eller betalningsuppgifter ändras.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.

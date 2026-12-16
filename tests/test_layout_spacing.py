@@ -54,6 +54,7 @@ class Widget:
         self.master = master; self.width = width; self.height = height
         self.grids = []; self.removed = 0; self.bindings = {}; self.columns = {}
         self.command = Mock()
+        self.lift = Mock()
 
     def grid(self, **kwargs):
         self.grids.append(kwargs)
@@ -95,10 +96,12 @@ class ResponsiveActionsTests(unittest.TestCase):
     def test_repeated_width_and_same_partition_do_no_geometry_work(self):
         bar, buttons, controller = self.build()
         counts = [len(button.grids) for button in buttons]
+        lift_counts = [button.lift.call_count for button in buttons]
         self.assertFalse(controller.reflow())
         bar.width = 445
         self.assertFalse(controller.reflow())
         self.assertEqual([len(button.grids) for button in buttons], counts)
+        self.assertEqual([button.lift.call_count for button in buttons], lift_counts)
 
     def test_widening_reuses_buttons_and_hides_surplus_rows(self):
         bar, buttons, controller = self.build()

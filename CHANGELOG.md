@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.44
+
+- Keep wrapping toolbar buttons above their sibling row containers. Opaque themed row frames could cover the import/payment scan controls and other action bars even though Tk reported the buttons as mapped. Restore button stacking after initial layout and every actual reflow, without extra timers or polling.
+- Add hit-testing regressions for folder actions and multi-row action bars, alongside resize/callback/focus checks. No company, invoice, payment or template data changes.
+
 ## 0.7.43
 
 - Add explicit payment-to-invoice matching: show active company, bank reference/date/amount, candidate customer/invoice and balance before/after, with links to both originals. Ambiguous candidates require selection; another invoice requires an explicit discrepancy confirmation. Full coverage marks paid; partial payments leave the remaining balance open. No payment is booked merely by reading or learning a template.

@@ -740,3 +740,38 @@ class AccessibilityAppIntegrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ResponsiveActionStackingTests(unittest.TestCase):
+    def test_controls_are_raised_after_sibling_hosts_on_initial_layout_and_resize(self):
+        events=[]
+        frame=Mock()
+        frame.winfo_width.return_value=760
+        buttons=[]
+        for i in range(4):
+            button=Mock()
+            button.winfo_reqwidth.return_value=150
+            button.winfo_reqheight.return_value=32
+            button.grid.side_effect=lambda **kw:events.append('button-grid')
+            button.lift.side_effect=lambda:events.append('button-lift')
+            buttons.append(button)
+        def factory(parent):
+            self.assertIs(parent,frame)
+            host=Mock()
+            host.grid.side_effect=lambda **kw:events.append('host-grid')
+            return host
+        controller=accessibility.ResponsiveActions(frame,buttons,factory)
+        self.assertEqual(events[-4:],['button-lift']*4)
+        self.assertEqual(len(controller.hosts),1)
+        events.clear()
+        frame.winfo_width.return_value=330
+        self.assertTrue(controller.reflow())
+        self.assertEqual(len(controller.hosts),2)
+        self.assertEqual(events[-4:],['button-lift']*4)
+        events.clear()
+        self.assertFalse(controller.reflow())
+        self.assertEqual(events,[],'Unchanged geometry must do no extra stacking work')
+        frame.winfo_width.return_value=760
+        self.assertTrue(controller.reflow())
+        self.assertEqual(events[-4:],['button-lift']*4)
+        controller.hosts[1].grid_remove.assert_called_once()
