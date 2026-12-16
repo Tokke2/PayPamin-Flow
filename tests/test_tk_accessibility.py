@@ -807,6 +807,8 @@ class RealTkAccessibilityTests(unittest.TestCase):
                 ox,oy=picker.canvas.canvasx(0),picker.canvas.canvasy(0)
                 picker.start_draw(SimpleNamespace(x=rect[0]*width-ox,y=rect[1]*height-oy))
                 picker.end_draw(SimpleNamespace(x=rect[2]*width-ox,y=rect[3]*height-oy))
+                self.assertEqual(picker.status.get(),_('Avläst i rutan: {value}',value=text),
+                    f'field={field} scale={picker.scale} zones={picker.zones}')
             self.assertEqual(dialog.bank_reference,'6585')
             self.assertEqual(dialog.amount.get(),'1250,00')
             self.assertEqual(dialog.day.get(),'2026-11-25')

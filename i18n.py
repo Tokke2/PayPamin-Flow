@@ -14,6 +14,7 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Anpassa bredd": "Fit width",
     "Markera var appen ska läsa": "Mark where the app should read",
     "Välj fält och dra en ruta runt värdet i bankunderlaget. Rutorna lärs först när fakturakopplingen bekräftas.": "Select a field and draw a box around the value in the bank document. Regions are learned only after the invoice link is approved.",
     "Avläst i rutan: {value}": "Read from the region: {value}",

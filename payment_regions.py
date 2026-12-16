@@ -24,7 +24,7 @@ class PaymentRegionPicker:
         controls=[]
         for key,label in (('reference','Fakturanr'),('amount','Inbetalt belopp'),('date','Betalningsdatum')):
             controls.append(ttk.Radiobutton(toolbar,text=translate(label),variable=self.field,value=key))
-        for label,command in (('−',lambda:self.set_zoom(self.zoom-.25)),('+',lambda:self.set_zoom(self.zoom+.25)),('Anpassa sida',lambda:self.set_zoom(1))):
+        for label,command in (('−',lambda:self.set_zoom(self.zoom-.25)),('+',lambda:self.set_zoom(self.zoom+.25)),('Anpassa bredd',lambda:self.set_zoom(1))):
             controls.append(ttk.Button(toolbar,text=translate(label),command=command,width=12 if len(label)>2 else 3))
         self.zoom_text=tk.StringVar(master=parent,value='100 %')
         controls.append(ttk.Label(toolbar,textvariable=self.zoom_text))
@@ -77,8 +77,12 @@ class PaymentRegionPicker:
         try:
             import fitz
             page=self.document[self.page_index]
+            # Start at readable page width, not a full A4 page squeezed into
+            # a 270px-tall viewport. Vertical scrolling preserves room for the
+            # invoice choice. Keep the shared strict raster-memory bound.
+            width=max(300,self.canvas.winfo_width()-8)
             self.scale=preview_raster_scale(page.rect.width,page.rect.height,
-                max(300,self.canvas.winfo_width()-8),max(200,self.canvas.winfo_height()-8),self.zoom)
+                width,width*page.rect.height/page.rect.width,self.zoom)
             pixmap=page.get_pixmap(matrix=fitz.Matrix(self.scale,self.scale),alpha=False)
             self.photo=self.tk.PhotoImage(master=self.frame,data=pixmap.tobytes('ppm'),format='PPM')
             self.canvas.delete('all');self.start=None;self.draft=None
