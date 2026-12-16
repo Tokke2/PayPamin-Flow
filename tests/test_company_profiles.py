@@ -113,7 +113,7 @@ class CompanyImportGuidanceTests(unittest.TestCase):
 
     def test_guide_names_company_folder_and_pdf_export_without_copying(self):
         text=self.app.company_import_instructions('Example Alpha',Path('/example/import'))
-        for expected in ('Example Alpha','/example/import','PDF','ekonomiprogram','Inställningar'):
+        for expected in ('Example Alpha',str(Path('/example/import')),'PDF','ekonomiprogram','Inställningar'):
             self.assertIn(expected,text)
 
     def test_active_company_scans_after_manager_closed(self):

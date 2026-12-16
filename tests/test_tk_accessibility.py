@@ -424,6 +424,8 @@ class RealTkAccessibilityTests(unittest.TestCase):
                 window=self.track(tk.Toplevel(self.root));window.geometry('640x430+10+10')
                 def inspect_and_cancel():
                     try:
+                        window.geometry('640x430+10+10')
+                        window.update_idletasks()
                         def descendants(widget):
                             for child in widget.winfo_children():
                                 yield child
@@ -438,9 +440,14 @@ class RealTkAccessibilityTests(unittest.TestCase):
                         cancel.invoke()
                     finally:
                         if window.winfo_exists():window.destroy()
-                window.after(250,inspect_and_cancel)
+                window._inspect_editor=inspect_and_cancel
                 return window
-            owner=SimpleNamespace(_new_toplevel=new_window,refresh=Mock())
+            def prepare(window):
+                # Inspect only once the complete editor reaches its modal loop,
+                # not after an arbitrary timer that can fire during construction.
+                window.grab_set()
+                window.after_idle(window._inspect_editor)
+            owner=SimpleNamespace(_new_toplevel=new_window,refresh=Mock(),_prepare_modal_toplevel=prepare)
             owner._dialog_form=MethodType(app.ReminderApp._dialog_form,owner)
             try:
                 result=app.ReminderApp.invoice_dialog(owner,'Ny faktura')
