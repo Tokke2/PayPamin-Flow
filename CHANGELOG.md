@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.45
+
+- Simplify uncertain payment intake: go directly to invoice selection instead of opening the zone/template editor. Propose labelled bank amount/date/reference, allow missing/corrected values in the matching dialog, and never substitute invoice balance or today’s date for bank evidence. The advanced editor remains optional.
+- Learn reading zones automatically only after confirmed allocations for every payment in the document, with unique text-layer evidence for the selected invoice number, amount and date. Keep exact-layout matching, company isolation, cancellation safety, C/IF exclusions and duplicate/stale-state protections. Ambiguous/absent evidence, manual other-invoice overrides and rotated/image-only pages do not train; ask again instead. Full payments close the invoice and partial payments leave the remainder open.
+
 ## 0.7.44
 
 - Keep wrapping toolbar buttons above their sibling row containers. Opaque themed row frames could cover the import/payment scan controls and other action bars even though Tk reported the buttons as mapped. Restore button stacking after initial layout and every actual reflow, without extra timers or polling.

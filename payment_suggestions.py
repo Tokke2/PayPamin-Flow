@@ -1,0 +1,167 @@
+"""Read-only payment suggestions and learning from approved invoice links.
+
+Unrecognized fields stay blank. No invoice balance/date is substituted for bank
+values. Only uniquely located PDF evidence can become a confirmed template.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+
+from payment_import import readable_amount, readable_date, reference_kind, confirmed_reading
+from payment_templates import validate_layout
+
+LABELS={
+    'amount':(('belopp',),('inbetalt','belopp'),('amount',)),
+    'date':(('datum',),('betalningsdatum',),('bokföringsdatum',),('date',)),
+    'reference':(('referens',),('betalningsreferens',),('meddelande',),('reference',)),
+}
+
+
+def _lines(page):
+    """Horizontal text-layer lines only; rotated/image pages require review."""
+    import fitz
+    if page.rotation:return []
+    lines=[]
+    for word in page.get_text('words',sort=True):
+        rect=fitz.Rect(word[:4])
+        if not lines or abs(lines[-1][0][1]-rect.y0)>2:
+            lines.append([])
+        lines[-1].append((*rect,word[4]))
+    return [sorted(line,key=lambda w:w[0]) for line in lines]
+
+
+def _fields(page):
+    result={field:[] for field in LABELS}
+    for line in _lines(page):
+        text=[w[4].lower().rstrip(':') for w in line]
+        for field,labels in LABELS.items():
+            for label in labels:
+                if tuple(text[:len(label)])==label:
+                    values=[w for w in line[len(label):] if w[4] not in (':','-')]
+                    result[field].append(values)
+                    break
+    return result
+
+
+def _text(words):
+    return ' '.join(w[4] for w in words)
+
+
+def _record_fields(page):
+    fields=_fields(page)
+    anchors=fields['amount'] or fields['reference'] or [[]]
+    baselines=[words[0][1] if words else page.rect.height/2 for words in anchors]
+    result=[]
+    for record in range(len(anchors)):
+        lower=(baselines[record-1]+baselines[record])/2 if record else 0
+        upper=(baselines[record]+baselines[record+1])/2 if record+1<len(anchors) else page.rect.height
+        selected={key:[v for v in values if v and lower<=v[0][1]<upper] for key,values in fields.items()}
+        if not selected['date'] and len(fields['date'])==1:selected['date']=fields['date']
+        # A time printed after the unique labelled date is not part of the date.
+        selected['date']=[[w for w in words if readable_date(w[4])] for words in selected['date']]
+        result.append(selected)
+    return result
+
+
+def suggest_document(document):
+    """One draft per labelled amount, or a blank draft for an unknown page.
+
+    Labels and raw text propose values, not approval. Multiple reference/date
+    alternatives remain blank. A shared date is used only when unique.
+    """
+    rows=[]
+    for index,page in enumerate(document):
+        for record,fields in enumerate(_record_fields(page)):
+            refs=fields['reference'];dates=fields['date']
+            words=fields['amount'][0] if len(fields['amount'])==1 else []
+            reference=_text(refs[0]) if len(refs)==1 else ''
+            day=_text(dates[0]) if len(dates)==1 else ''
+            raw_amount=_text(words)
+            status=reference_kind(reference)
+            if status=='fortnox' and (not readable_amount(raw_amount) or not readable_date(day)):
+                status='review'
+            rows.append(dict(page=index,record=record,status=status,
+                values=dict(reference=reference,amount=raw_amount,date=day),simple_review=True))
+    return rows
+
+
+def suggest_pdf(path):
+    import fitz
+    with fitz.open(path) as document:
+        if document.needs_pass or not document.is_pdf or not len(document):
+            from i18n import _
+            raise ValueError(_('Välj en olåst PDF med minst en sida.'))
+        return suggest_document(document)
+
+
+def _rect(page,words):
+    import fitz
+    area=fitz.Rect(words[0][:4])
+    for word in words[1:]:area|=fitz.Rect(word[:4])
+    # Use the whole selected words, with a small tolerance and page bounds.
+    area=(area+(-.5,-.5,.5,.5)) & page.rect
+    return [area.x0/page.rect.width,area.y0/page.rect.height,area.x1/page.rect.width,area.y1/page.rect.height]
+
+
+def learn_confirmed_matches(store,path,rows):
+    """Called only after *all* document records have explicit allocations.
+
+    No learning for absent/ambiguous field locations or manual number overrides.
+    A learned template reads every record and retains exact static evidence;
+    altered layout/static text or multiple possible templates still asks again.
+    """
+    import fitz
+    from payment_matching import payment_values
+    with fitz.open(path) as document:
+        drafts=suggest_document(document)
+        if len(drafts)!=len(rows) or {(r['page'],r['record']) for r in drafts}!={(r['page'],r['record']) for r in rows}:
+            return False
+        zones=[]
+        for row in rows:
+            if row.get('manual_invoice_override'):return False
+            page=document[row['page']]
+            if page.rotation:return False
+            records=_record_fields(page)
+            if row.get('record',0)>=len(records):return False
+            fields=records[row.get('record',0)]
+            reference=str(row['values'].get('reference','')).strip()
+            # Find the chosen invoice number in reference-labelled text, not in
+            # customer/account numbers. A foreign-system reference never trains.
+            refs=[[w for w in words if w[4]==reference] for words in fields['reference']]
+            refs=[words for words in refs if words]
+            if len(refs)!=1 or len(refs[0])!=1:return False
+            if row['status']=='ignored':
+                if reference_kind(reference)!='ignored':return False
+            else:
+                if reference_kind(reference)!='fortnox':return False
+            amounts=[]
+            for words in fields['amount']:
+                candidate=dict(row,values=dict(row['values'],amount=_text(words)),status='fortnox')
+                # Compare parsed bank amount/currency, never the invoice total.
+                if row['status']=='ignored':
+                    if _text(words)==row['values'].get('amount',''):amounts.append(words)
+                elif readable_amount(_text(words)):
+                    if payment_values(candidate)['amount']==payment_values(row)['amount'] and payment_values(candidate)['currency']==payment_values(row)['currency']:
+                        amounts.append(words)
+            dates=[words for words in fields['date'] if _text(words)==row['values'].get('date','') and readable_date(_text(words))]
+            if len(amounts)!=1 or len(dates)!=1:return False
+            for field,words in (('reference',refs[0]),('amount',amounts[0]),('date',dates[0])):
+                zones.append(dict(page=row['page'],record=row.get('record',0),field=field,rect=_rect(page,words)))
+        layout=validate_layout(dict(format=1,zones=zones,ignored_pages=[]))
+        extracted,signature=confirmed_reading(document,layout)
+        # Prove the layout reads the approved references/dates and monetary values.
+        for actual,approved in zip(extracted,sorted(rows,key=lambda r:(r['page'],r.get('record',0)))):
+            if actual['values']['reference']!=approved['values']['reference'] or actual['values']['date']!=approved['values']['date']:
+                return False
+            if actual['status']!=approved['status']:return False
+            if actual['status']=='fortnox' and payment_values(actual)['amount']!=payment_values(approved)['amount']:return False
+        key=hashlib.sha256(json.dumps(layout,sort_keys=True).encode()).hexdigest()
+        name='Inlärd betalningslayout '+key[:12]
+        identity=next((i for i,n in store.list() if n==name),None)
+        if identity is not None:
+            if store.load(identity)[1]!=layout:return False
+        else:
+            identity=store.save(None,name,layout)
+        store.learn(identity,document)
+        return True

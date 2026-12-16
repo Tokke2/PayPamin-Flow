@@ -148,7 +148,7 @@ class TemplateStore:
         return hashlib.sha256(json.dumps([templates,examples],ensure_ascii=False).encode('utf-8')).hexdigest()
 
     def learn(self, identity, document):
-        """Called only after explicit human confirmation in the import editor."""
+        """Called only after explicit editor approval or confirmed invoice allocation."""
         from payment_import import confirmed_reading
         name, layout = self.load(identity)
         rows,signature = confirmed_reading(document,layout)

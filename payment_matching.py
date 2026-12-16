@@ -36,7 +36,7 @@ def payment_values(row):
     raw=str(values.get('amount','')).strip()
     day=str(values.get('date','')).strip()
     if row.get('status')!='fortnox' or reference_kind(reference)!='fortnox' or not readable_amount(raw) or not readable_date(day):
-        raise PaymentMatchError(_('Betalningen saknar entydigt fakturanummer, belopp eller datum. Rätta betalningsmallen först.'))
+        raise PaymentMatchError(_('Kontrollera vald faktura, inbetalt belopp och betalningsdatum från bankunderlaget.'))
     suffix=re.search(r'(SEK|EUR|USD|NOK|DKK|GBP|kr)$',raw,re.I)
     unit=suffix.group().upper() if suffix else ''
     if unit=='KR':unit='SEK'
@@ -76,17 +76,18 @@ class PaymentMatcher:
                 UNIQUE(source_digest,page,record))''')
 
     def existing(self,row,digest):
-        payment=payment_values(row)
         with self.connect() as db:
             db.row_factory=sqlite3.Row
-            found=db.execute('''SELECT a.*,i.invoice_no AS matched_invoice_no FROM bank_payment_allocations a
-                LEFT JOIN invoices i ON i.id=a.invoice_id
-                WHERE a.payment_key=? OR (a.source_digest=? AND a.page=? AND a.record=?)''',
-                (payment['key'],digest,row['page'],row.get('record',0))).fetchone()
+            select='SELECT a.*,i.invoice_no AS matched_invoice_no FROM bank_payment_allocations a LEFT JOIN invoices i ON i.id=a.invoice_id '
+            found=db.execute(select+'WHERE a.source_digest=? AND a.page=? AND a.record=?',
+                             (digest,row['page'],row.get('record',0))).fetchone()
+            if found is None and row.get('status')=='fortnox':
+                payment=payment_values(row)
+                found=db.execute(select+'WHERE a.payment_key=?',(payment['key'],)).fetchone()
         return dict(found) if found else None
 
     def candidates(self,row,search=''):
-        payment=payment_values(row)
+        reference=str(row.get('values',{}).get('reference','')).strip()
         with self.connect() as db:
             db.row_factory=sqlite3.Row
             if search.strip():
@@ -94,9 +95,11 @@ class PaymentMatcher:
                 rows=db.execute('''SELECT * FROM invoices WHERE ignored=0 AND
                     (instr(lower(invoice_no),lower(?))>0 OR instr(lower(customer),lower(?))>0)
                     ORDER BY invoice_no,id LIMIT 200''',(search.strip(),search.strip())).fetchall()
-            else:
+            elif reference_kind(reference)=='fortnox':
                 rows=db.execute('SELECT * FROM invoices WHERE trim(invoice_no)=? ORDER BY id',
-                                (payment['reference'],)).fetchall()
+                                (reference,)).fetchall()
+            else:
+                rows=db.execute('SELECT * FROM invoices WHERE ignored=0 AND reviewed=1 AND amount>paid ORDER BY invoice_no,id LIMIT 200').fetchall()
         return [dict(r) for r in rows]
 
     def apply(self,row,digest,expected,*,allow_different_reference=False):

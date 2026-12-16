@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Rättar dolda verktygsknappar: Skanna importmapp, Välj betalningsmapp och Skanna betalningsmapp ska inte längre täckas av verktygsradens bakgrund. Samma rättning gäller andra radbrutna knapprader. Inga företags- eller betalningsuppgifter ändras.
+Enklare betalningsinläsning: välj fakturan direkt i stället för att rita mallrutor. Kontrollera inbetalt belopp och datum, bekräfta kopplingen och låt appen lära av tydliga fält i underlaget. Oklara fält kräver fortsatt granskning. Full betalning avslutar fakturan; delbetalning lämnar resten öppet.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.

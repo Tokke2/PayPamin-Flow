@@ -111,8 +111,8 @@ def confirmed_reading(document, layout):
 def import_payment_pdf(path, store, review):
     """Use a uniquely confirmed template, otherwise open human review.
 
-    review(path) returns confirmed rows or None on cancel. It is deliberately
-    not treated as a training signal: only the editor's confirm action learns.
+    review(path) returns drafts for invoice selection, confirmed rows from an
+    advanced editor, or None on cancel. Returning rows never trains anything.
     """
     from payment_watch import is_payment_filename
     if not is_payment_filename(path):

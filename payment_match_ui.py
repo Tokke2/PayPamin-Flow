@@ -4,7 +4,8 @@ from copy import deepcopy
 from pathlib import Path
 
 from accessibility import ScrollableForm, ResponsiveActions
-from payment_matching import payment_values, invoice_state, cents
+from payment_matching import payment_values, invoice_state, cents, PaymentMatchError
+from payment_import import reference_kind
 
 logger=logging.getLogger(__name__)
 
@@ -16,8 +17,13 @@ class PaymentMatchDialog:
         self.window,self.matcher,self.row,self.digest=window,matcher,deepcopy(row),digest
         self._,self.messagebox=translate,messagebox
         self.source,self.open_path,self.source_unchanged=Path(source),open_path,source_unchanged
-        self.payment=payment_values(row)
+        self.bank_reference=str(row.get('values',{}).get('reference','')).strip()
         self.result=None
+        self.approved_row=None
+        self.amount=tk.StringVar(master=window,value=str(row.get('values',{}).get('amount','')))
+        self.day=tk.StringVar(master=window,value=str(row.get('values',{}).get('date','')))
+        self.currency=tk.StringVar(master=window,value=str(row.get('values',{}).get('currency','')))
+
         self.invoices={}
         self.expected=None
         footer=ttk.Frame(window,padding=10);footer.pack(side='bottom',fill='x')
@@ -28,12 +34,17 @@ class PaymentMatchDialog:
         self.surface=surface
         header=ttk.Label(body,text=translate('Aktivt företag: {name}',name=company),style='Heading.TLabel',wraplength=650)
         header.pack(fill='x',pady=6)
-        self.bank_label=ttk.Label(body,text=translate('Bankunderlag: {file} · sida {page}\nFakturanummer: {reference} · Inbetalt: {amount} {currency} · Betalningsdatum: {date}',file=self.source.name,page=row['page']+1,reference=self.payment['reference'],amount=f"{self.payment['amount']/100:.2f}",currency=self.payment['currency'],date=self.payment['date']),wraplength=650,justify='left')
+        self.bank_label=ttk.Label(body,text=translate('Välj fakturan som betalningen gäller. Kontrollera belopp och datum – appen lär av din bekräftade koppling.\nUnderlag: {file} · sida {page} · Avläst referens: {reference}',file=self.source.name,page=row['page']+1,reference=self.bank_reference or '—'),wraplength=650,justify='left')
         self.bank_label.pack(fill='x',pady=6)
-        ttk.Label(body,text=translate('Kontrollera mottagare i bankunderlaget mot aktivt företag. Valuta utan markerat valutafält tolkas som SEK om beloppet saknar valutakod.'),wraplength=650,justify='left').pack(fill='x',pady=6)
+        fields=ttk.Frame(body);fields.pack(fill='x',pady=6)
+        for index,(label,variable) in enumerate((('Inbetalt belopp',self.amount),('Betalningsdatum',self.day),('Valuta (tomt = SEK)',self.currency))):
+            fields.columnconfigure(index,weight=1)
+            ttk.Label(fields,text=translate(label)).grid(row=0,column=index,sticky='w',padx=4)
+            ttk.Entry(fields,textvariable=variable,width=14).grid(row=1,column=index,sticky='ew',padx=4)
+        ttk.Label(body,text=translate('Kontrollera mottagare mot aktivt företag. Saknade värden fylls från bankunderlaget, aldrig från fakturans saldo. Datum anges ÅÅÅÅ-MM-DD.'),wraplength=650,justify='left').pack(fill='x',pady=4)
         searchbar=ttk.Frame(body);searchbar.pack(fill='x',pady=8)
         self.search=tk.StringVar(master=window)
-        ttk.Label(searchbar,text=translate('Välj annan faktura – sök nummer eller kund:')).pack(anchor='w')
+        ttk.Label(searchbar,text=translate('Sök faktura eller kund:')).pack(anchor='w')
         entry=ttk.Entry(searchbar,textvariable=self.search);entry.pack(fill='x')
         entry.bind('<Return>',lambda e:self.reload())
         ttk.Button(searchbar,text=translate('Sök faktura'),command=self.reload).pack(anchor='e')
@@ -56,7 +67,20 @@ class PaymentMatchDialog:
         buttons=(ttk.Button(actions,text=translate('Visa bankunderlag'),command=lambda:self.open_document(self.source)),
                  ttk.Button(actions,text=translate('Visa originalfaktura'),command=self.open_invoice))
         ResponsiveActions(actions,buttons,ttk.Frame,gap=8,row_gap=6)
+        for variable in (self.amount,self.day,self.currency):variable.trace_add('write',lambda *args:self.select())
         self.reload()
+
+    def prepared_row(self):
+        row=deepcopy(self.row)
+        reference=self.bank_reference
+        if reference_kind(reference)=='ignored':
+            raise PaymentMatchError(self._('C/IF-betalningar ska ignoreras, inte kopplas till en Fortnox-faktura.'))
+        if reference_kind(reference)!='fortnox':
+            reference=str(self.expected['invoice_no']).strip() if self.expected else ''
+        row['values'].update(reference=reference,amount=self.amount.get().strip(),date=self.day.get().strip(),currency=self.currency.get().strip())
+        row['status']='fortnox'
+        payment_values(row)
+        return row
 
     def reload(self):
         for item in self.tree.get_children():self.tree.delete(item)
@@ -77,8 +101,14 @@ class PaymentMatchDialog:
             self.details.set(self._('Ingen entydig faktura vald. Välj i listan eller sök efter rätt faktura. Belopp ensamt väljer aldrig en faktura.'))
             return
         balance=cents(invoice['amount'])-cents(invoice['paid'])
-        after=balance-self.payment['amount']
-        reason=self._('Fakturanumret stämmer med bankunderlaget.') if str(invoice['invoice_no']).strip()==self.payment['reference'] else self._('Vald faktura har ett annat nummer än bankunderlaget – kontroll krävs.')
+        try:
+            payment=payment_values(self.prepared_row())
+        except PaymentMatchError:
+            self.details.set(self._('Välj rätt faktura och fyll i giltigt inbetalt belopp och betalningsdatum från bankunderlaget.'))
+            return
+        after=balance-payment['amount']
+        reason=self._('Fakturanumret stämmer med bankunderlaget.') if str(invoice['invoice_no']).strip()==self.bank_reference else self._('Vald faktura har ett annat nummer än bankunderlaget – kontroll krävs.')
+        if reference_kind(self.bank_reference)=='review':reason=self._('Referensen är oklar – du väljer vilken faktura betalningen gäller.')
         self.details.set(reason+'\n'+self._('Vald faktura: {invoice} · {customer}\nKvar före betalning: {before} {currency} · Kvar efter: {after} {currency}\nFull täckning avslutar fakturan som betald. Delbetalning lämnar återstående saldo öppet. Överbetalning eller annan valuta blockeras.',invoice=invoice['invoice_no'],customer=invoice['customer'],before=f'{balance/100:.2f}',after=f'{after/100:.2f}',currency=invoice['currency']))
 
     def open_document(self,path):
@@ -95,14 +125,22 @@ class PaymentMatchDialog:
 
     def confirm(self):
         if self.expected is None:return
-        mismatch=str(self.expected['invoice_no']).strip()!=self.payment['reference']
+        try:
+            approved=self.prepared_row()
+            self.payment=payment_values(approved)
+        except PaymentMatchError as exc:
+            self.messagebox.showerror(self._('Betalningsmatchning'),str(exc),parent=self.window)
+            return
+        mismatch=reference_kind(self.bank_reference)=='fortnox' and str(self.expected['invoice_no']).strip()!=self.bank_reference
         text=self._('Registrera {amount} {currency} den {date} på faktura {invoice} för {customer}? Detta ändrar fakturans betalda belopp.',amount=f"{self.payment['amount']/100:.2f}",currency=self.payment['currency'],date=self.payment['date'],invoice=self.expected['invoice_no'],customer=self.expected['customer'])
         if mismatch:text+='\n\n'+self._('VARNING: Avläst fakturanummer avviker från vald faktura. Bekräfta bara om du har kontrollerat båda underlagen.')
         if not self.messagebox.askyesno(self._('Koppla och registrera betalning'),text,parent=self.window):return
         try:
             if not self.source_unchanged():
                 raise ValueError(self._('Bankunderlaget har ändrats. Läs in filen igen innan du kopplar betalningen.'))
-            self.result=self.matcher.apply(self.row,self.digest,self.expected,allow_different_reference=mismatch)
+            self.result=self.matcher.apply(approved,self.digest,self.expected,allow_different_reference=mismatch)
+            approved['manual_invoice_override']=str(self.expected['invoice_no']).strip()!=approved['values']['reference']
+            self.approved_row=approved
         except Exception as exc:
             logger.exception('Payment allocation failed')
             self.messagebox.showerror(self._('Betalningsmatchning'),str(exc),parent=self.window)

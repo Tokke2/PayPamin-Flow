@@ -14,6 +14,20 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Kontrollera vald faktura, inbetalt belopp och betalningsdatum från bankunderlaget.": "Check the selected invoice, received amount and payment date against the bank document.",
+    "Välj faktura för betalningen": "Choose the invoice for this payment",
+    "Sök faktura eller kund:": "Search invoice or customer:",
+
+    "Referensen är oklar – du väljer vilken faktura betalningen gäller.": "The reference is unclear — choose the invoice this payment belongs to.",
+    "Välj fakturan som betalningen gäller. Kontrollera belopp och datum – appen lär av din bekräftade koppling.\nUnderlag: {file} · sida {page} · Avläst referens: {reference}": "Choose the invoice this payment belongs to. Check the amount and date — the app learns from your approved link.\nDocument: {file} · page {page} · Extracted reference: {reference}",
+    "C/IF-betalningar ska ignoreras, inte kopplas till en Fortnox-faktura.": "C/IF payments must be ignored, not linked to a Fortnox invoice.",
+    "Välj rätt faktura och fyll i giltigt inbetalt belopp och betalningsdatum från bankunderlaget.": "Choose the correct invoice and enter a valid payment amount and date from the bank document.",
+    "Kontrollera mottagare mot aktivt företag. Saknade värden fylls från bankunderlaget, aldrig från fakturans saldo. Datum anges ÅÅÅÅ-MM-DD.": "Check the recipient against the active company. Fill missing values from the bank document, never from the invoice balance. Enter dates as YYYY-MM-DD.",
+    "Appen lärde sig läsningen från din fakturakoppling.": "The app learned the reading from your approved invoice link.",
+    "Kopplingen sparades. Otydliga fält gör att appen frågar igen nästa gång.": "The link was saved. Unclear fields mean the app will ask again next time.",
+    "Kopplingen sparades, men inlärningen misslyckades. Appen frågar igen.": "The link was saved, but learning failed. The app will ask again.",
+    "Valuta (tomt = SEK)": "Currency (blank = SEK)",
+
     "Redan registrerad på faktura {invoice} – ingen dubbelbetalning skapad": "Already registered against invoice {invoice} — no duplicate payment created",
     "Betalningen saknar entydigt fakturanummer, belopp eller datum. Rätta betalningsmallen först.": "The payment has no unambiguous invoice number, amount or date. Correct the payment template first.",
     "Betalningens valuta är oklar.": "The payment currency is unclear.",

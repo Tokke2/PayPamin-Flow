@@ -3411,11 +3411,10 @@ class ReminderApp(tk.Tk):
             from payment_matching import PaymentMatcher
             matcher=PaymentMatcher(connect)
             def review(path):
-                confirmed=[]
-                if automatic and self.state()=='withdrawn':self.deiconify()
-                window=self.payment_templates(path=path,on_confirm=lambda rows:confirmed.extend(rows))
-                if window is not None:self.wait_window(window)
-                return confirmed or None
+                # Normal uncertainty goes straight to invoice selection. No
+                # template name, zones, zoom or field-marking dialog is needed.
+                from payment_suggestions import suggest_pdf
+                return suggest_pdf(path)
             for path in paths:
                 if not ui_is_alive(self):break
                 try:
@@ -3443,7 +3442,18 @@ class ReminderApp(tk.Tk):
                                     complete=False
                                     status=_('Inte kopplad – kvar för granskning')
                         reports.append(_('{file} · sida {page} · betalning {record}: {reference} · {amount} · {status}',file=Path(path).name,page=row['page']+1,record=row['record']+1,reference=row['values'].get('reference',''),amount=row['values'].get('amount',''),status=status))
-                    if complete and digest==file_sha256(path):history.mark_read(digest,'allocation-v1:'+store.recognition_key())
+                    if complete and digest==file_sha256(path):
+                        # Only fully confirmed documents become reading evidence.
+                        # Learning failure must never obscure a committed payment.
+                        if all(r['status'] in ('fortnox','ignored') for r in rows) and any(r.get('simple_review') for r in rows) and any(r['status']=='fortnox' for r in rows):
+                            try:
+                                from payment_suggestions import learn_confirmed_matches
+                                learned=learn_confirmed_matches(store,path,rows)
+                                reports.append(_('Appen lärde sig läsningen från din fakturakoppling.') if learned else _('Kopplingen sparades. Otydliga fält gör att appen frågar igen nästa gång.'))
+                            except Exception:
+                                logger.exception('Payment saved, but invoice-link learning failed')
+                                reports.append(_('Kopplingen sparades, men inlärningen misslyckades. Appen frågar igen.'))
+                        history.mark_read(digest,'allocation-v1:'+store.recognition_key())
                     log_activity('payment_import','read','completed',records=len(rows),ignored=sum(r['status']=='ignored' for r in rows))
                 except Exception as exc:
                     logger.exception('Payment PDF intake failed')
@@ -3467,7 +3477,7 @@ class ReminderApp(tk.Tk):
     def review_payment_match(self,matcher,path,row,digest):
         """A template confirmation is not an invoice/payment approval."""
         from payment_match_ui import PaymentMatchDialog
-        window=self._new_toplevel(_('Betalningsmatchning'))
+        window=self._new_toplevel(_('Välj faktura för betalningen'))
         try:
             dialog=PaymentMatchDialog(window,matcher,row,digest,path,ReminderApp.active_company_name(self),_,
                 table_features=enable_treeview_features,open_path=open_path,
@@ -3482,6 +3492,7 @@ class ReminderApp(tk.Tk):
         self.wait_window(window)
         if dialog.result:
             result=dialog.result
+            row.update(dialog.approved_row)
             log_activity('payment_import','allocated','completed',invoice_id=result['invoice_id'],invoice_no=result['invoice_no'],
                          paid=result['paid'],remaining=result['remaining'],payment_date=row['values']['date'])
             refresh_json_journal(parent=self)

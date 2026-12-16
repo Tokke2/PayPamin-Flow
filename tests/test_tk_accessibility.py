@@ -616,7 +616,7 @@ class RealTkAccessibilityTests(unittest.TestCase):
                 error.assert_not_called()
                 editor.close()
 
-    def test_payment_intake_opens_review_then_learns_only_after_confirmation(self):
+    def test_uncertain_payment_intake_uses_invoice_selection_and_learns_after_allocation(self):
         import tempfile
         from pathlib import Path
         from types import SimpleNamespace,MethodType
@@ -628,6 +628,8 @@ class RealTkAccessibilityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             app=load_headless_app(Path(folder));app.tk=tk;app.ttk=ttk;app.tkfont=tkfont
             app.init_db();app.set_language('sv')
+            with app.connect() as db:
+                db.execute("INSERT INTO invoices(customer,invoice_no,due_date,amount,currency,paid,created) VALUES('Example Customer','6585','2026-11-01',1250,'SEK',0,'2026-11-01')")
             path=Path(folder)/'Transaktioner_mixed.pdf'
             with bank_document() as doc:doc.save(path)
             windows=[]
@@ -635,20 +637,19 @@ class RealTkAccessibilityTests(unittest.TestCase):
                 window=self.track(tk.Toplevel(self.root));windows.append(window)
                 window.title(title);return window
             owner=SimpleNamespace(winfo_children=lambda:[],_new_toplevel=new_window,_px=lambda n:n,
-                                  _prepare_modal_toplevel=Mock(),_single_instance=None,state=lambda:'normal')
-            owner.payment_templates=MethodType(app.ReminderApp.payment_templates,owner)
+                                  _prepare_modal_toplevel=Mock(),_single_instance=None,state=lambda:'normal',refresh=Mock())
+            owner.payment_templates=Mock(side_effect=AssertionError('Normal intake must not open the zone editor'))
             def confirm(window):
                 self.assertTrue(owner._payment_import_running)
                 self.assertTrue(app.ReminderApp._company_switch_blocked(owner))
-                editor=window._payment_editor
-                self.assertIsNotNone(editor.document)
-                editor.layout=bank_layout();editor.name.set('Example bank')
-                editor.record.set('2');editor.test_page()
-                self.assertIn('ignoreras',editor.status.get())
-                editor.confirm_import()
+                dialog=window._payment_match_dialog
+                self.assertEqual(dialog.day.get(),'2026-11-25')
+                self.assertIsNotNone(dialog.expected)
+                dialog.confirm()
+                self.assertTrue(dialog.result['fully_paid'])
             owner.wait_window=Mock(side_effect=confirm)
             try:
-                with patch.object(app,'monitor_work_area',return_value=(0,0,1100,800)),patch.object(dialogs,'askyesno',return_value=True),patch.object(dialogs,'showerror') as error,patch.object(app.messagebox,'showerror',create=True) as app_error,patch.object(app.ReminderApp,'review_payment_match',return_value=None) as allocation:
+                with patch.object(app,'monitor_work_area',return_value=(0,0,1100,800)),patch.object(dialogs,'askyesno',return_value=True),patch.object(dialogs,'showerror') as error,patch.object(app.messagebox,'showerror',create=True) as app_error:
                     app.ReminderApp.read_payment_pdfs(owner,paths=[path])
                     owner.wait_window.assert_called_once()
                     self.assertFalse(owner._payment_import_running)
@@ -663,11 +664,11 @@ class RealTkAccessibilityTests(unittest.TestCase):
                     owner.wait_window.assert_not_called()
                     count=len(windows)
                     app.ReminderApp.read_payment_pdfs(owner,paths=[path],automatic=True)
-                    self.assertGreater(len(windows),count)
-                    self.assertEqual(allocation.call_count,3)
+                    self.assertEqual(len(windows),count)
+                    owner.payment_templates.assert_not_called()
                     owner.wait_window.assert_not_called()
                     with app.connect() as db:
-                        self.assertEqual(db.execute('SELECT count(*) FROM invoices').fetchone()[0],0)
+                        self.assertEqual(db.execute('SELECT paid FROM invoices').fetchone()[0],1250)
             finally:
                 for window in windows:
                     if window.winfo_exists():window.destroy()
@@ -695,7 +696,7 @@ class RealTkAccessibilityTests(unittest.TestCase):
             window.update()
             self.assertIsNotNone(dialog.expected)
             self.assertIn('1250.00',dialog.details.get())
-            self.assertIn('2026-11-25',dialog.bank_label.cget('text'))
+            self.assertEqual(dialog.day.get(),'2026-11-25')
             self.assertTrue(hasattr(dialog.tree,'_apply_column_order'))
             with connect() as db:self.assertEqual(db.execute('SELECT paid FROM invoices').fetchone()[0],0)
             with patch.object(dialog.messagebox,'askyesno',return_value=False):dialog.confirm()
@@ -739,6 +740,35 @@ class RealTkAccessibilityTests(unittest.TestCase):
             with connect() as db:
                 self.assertEqual(db.execute('SELECT paid FROM invoices WHERE id=?',(other,)).fetchone()[0],1250)
                 self.assertEqual(db.execute("SELECT sum(paid) FROM invoices WHERE invoice_no='6585'").fetchone()[0],0)
+
+    def test_unknown_payment_dialog_selects_invoice_without_zone_editor_and_requires_bank_values(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import Mock,patch
+        from payment_matching import PaymentMatcher
+        from payment_match_ui import PaymentMatchDialog
+        from test_payment_matching import match_factory,add_invoice,DIGEST
+        from i18n import _,set_language
+        set_language('sv')
+        with tempfile.TemporaryDirectory() as folder:
+            connect=match_factory(Path(folder)/'match.sqlite');add_invoice(connect)
+            matcher=PaymentMatcher(connect)
+            row=dict(page=0,record=0,status='review',simple_review=True,values=dict(reference='',amount='',date=''))
+            window=self.track(tk.Toplevel(self.root))
+            dialog=PaymentMatchDialog(window,matcher,row,DIGEST,'Transaktioner_test.pdf','Example Active',_,
+                table_features=Mock(),open_path=Mock(),source_unchanged=lambda:True)
+            self.assertIsNotNone(dialog.expected)
+            self.assertEqual(dialog.amount.get(),'')
+            self.assertEqual(dialog.day.get(),'')
+            with patch.object(dialog.messagebox,'showerror') as error,patch.object(dialog.messagebox,'askyesno') as approve:
+                dialog.confirm();error.assert_called_once();approve.assert_not_called()
+            dialog.amount.set('100,00');dialog.day.set('2026-11-25')
+            with patch.object(dialog.messagebox,'showerror') as error,patch.object(dialog.messagebox,'askyesno',return_value=True):
+                dialog.confirm();error.assert_not_called()
+            self.assertFalse(dialog.result['fully_paid'])
+            self.assertEqual(dialog.result['remaining'],1150)
+            self.assertEqual(dialog.approved_row['values']['reference'],'6585')
+            with connect() as db:self.assertEqual(db.execute('SELECT paid FROM invoices').fetchone()[0],100)
 
     def test_main_layout_reserves_footer_and_real_ledger_scrollbars(self):
         AccessibleStyle(ttk.Style(self.root),tkfont).apply(1.0)

@@ -81,6 +81,26 @@ class PaymentAllocationFlowTests(unittest.TestCase):
         self.assertEqual(self.dialog.call_count,1)
         self.assertEqual(self.paid(),0)
 
+    def test_unknown_layout_goes_to_invoice_selection_and_learns_only_after_link(self):
+        from test_payment_suggestions import payment_doc
+        self.path.unlink()
+        with payment_doc() as doc:doc.save(self.path)
+        self.read.side_effect=lambda path,store,review:review(path)
+        self.owner.payment_templates=Mock(side_effect=AssertionError('Zone editor is not normal intake'))
+        self.scan()
+        self.assertEqual(self.paid(),0)
+        self.assertEqual(len(TemplateStore(self.app.connect).list()),13)
+        def approve(owner,matcher,path,row,digest):
+            row['values']['reference']='6585';row['status']='fortnox'
+            return matcher.apply(row,digest,invoice_state(matcher.candidates(row)[0]))
+        self.dialog.side_effect=approve
+        self.scan()
+        self.assertEqual(self.paid(),1250)
+        self.assertEqual(len(TemplateStore(self.app.connect).list()),14)
+        self.owner.payment_templates.assert_not_called()
+        import fitz
+        with fitz.open(self.path) as doc:self.assertIsNotNone(TemplateStore(self.app.connect).match(doc))
+
     def test_old_read_only_cache_cannot_hide_unallocated_payments(self):
         digest=self.app.file_sha256(self.path)
         store=TemplateStore(self.app.connect)
