@@ -121,41 +121,45 @@ def learn_confirmed_matches(store,path,rows):
         for row in rows:
             if row.get('manual_invoice_override'):return False
             page=document[row['page']]
-            if page.rotation:return False
             records=_record_fields(page)
             if row.get('record',0)>=len(records):return False
             fields=records[row.get('record',0)]
             reference=str(row['values'].get('reference','')).strip()
-            # Find the chosen invoice number in reference-labelled text, not in
-            # customer/account numbers. A foreign-system reference never trains.
-            refs=[[w for w in words if w[4]==reference] for words in fields['reference']]
-            refs=[words for words in refs if words]
-            if len(refs)!=1 or len(refs[0])!=1:return False
-            if row['status']=='ignored':
-                if reference_kind(reference)!='ignored':return False
-            else:
-                if reference_kind(reference)!='fortnox':return False
-            amounts=[]
-            for words in fields['amount']:
-                candidate=dict(row,values=dict(row['values'],amount=_text(words)),status='fortnox')
-                # Compare parsed bank amount/currency, never the invoice total.
-                if row['status']=='ignored':
-                    if _text(words)==row['values'].get('amount',''):amounts.append(words)
-                elif readable_amount(_text(words)):
-                    if payment_values(candidate)['amount']==payment_values(row)['amount'] and payment_values(candidate)['currency']==payment_values(row)['currency']:
-                        amounts.append(words)
-            dates=[words for words in fields['date'] if _text(words)==row['values'].get('date','') and readable_date(_text(words))]
-            if len(amounts)!=1 or len(dates)!=1:return False
-            for field,words in (('reference',refs[0]),('amount',amounts[0]),('date',dates[0])):
-                zones.append(dict(page=row['page'],record=row.get('record',0),field=field,rect=_rect(page,words)))
+            if reference_kind(reference)!=('ignored' if row['status']=='ignored' else 'fortnox'):return False
+            marked=validate_layout(dict(format=1,zones=row.get('reading_zones',[]),ignored_pages=[]))['zones']
+            if any(z['page']!=row['page'] or z.get('record',0)!=row.get('record',0) or z['field'] not in ('reference','amount','date') for z in marked):return False
+            selected={z['field']:z for z in marked}
+            for field in ('reference','amount','date'):
+                if field in selected:
+                    zones.append(selected[field]);continue
+                if page.rotation:return False  # unmarked rotated fields need review
+                if field=='reference':
+                    choices=[[w for w in words if w[4]==reference] for words in fields['reference']]
+                    if any(len(words)>1 for words in choices):return False
+                    choices=[words for words in choices if words]
+                elif field=='date':
+                    choices=[words for words in fields['date'] if _text(words)==row['values'].get('date','') and readable_date(_text(words))]
+                else:
+                    choices=[]
+                    for words in fields['amount']:
+                        candidate=dict(row,values=dict(row['values'],amount=_text(words)),status='fortnox')
+                        if row['status']=='ignored':
+                            if _text(words)==row['values'].get('amount',''):choices.append(words)
+                        elif readable_amount(_text(words)):
+                            if payment_values(candidate)['amount']==payment_values(row)['amount'] and payment_values(candidate)['currency']==payment_values(row)['currency']:
+                                choices.append(words)
+                if len(choices)!=1:return False
+                zones.append(dict(page=row['page'],record=row.get('record',0),field=field,rect=_rect(page,choices[0])))
         layout=validate_layout(dict(format=1,zones=zones,ignored_pages=[]))
-        extracted,signature=confirmed_reading(document,layout)
+        from payment_import import read_document, ready_to_reuse, document_signature
+        extracted=read_document(document,layout)
+        if not ready_to_reuse(extracted) or document_signature(document,layout) is None:return False
         # Prove the layout reads the approved references/dates and monetary values.
         for actual,approved in zip(extracted,sorted(rows,key=lambda r:(r['page'],r.get('record',0)))):
             if actual['values']['reference']!=approved['values']['reference'] or actual['values']['date']!=approved['values']['date']:
                 return False
             if actual['status']!=approved['status']:return False
-            if actual['status']=='fortnox' and payment_values(actual)['amount']!=payment_values(approved)['amount']:return False
+            if actual['status']=='fortnox' and (payment_values(actual)['amount']!=payment_values(approved)['amount'] or payment_values(actual)['currency']!=payment_values(approved)['currency']):return False
         key=hashlib.sha256(json.dumps(layout,sort_keys=True).encode()).hexdigest()
         name='Inlärd betalningslayout '+key[:12]
         identity=next((i for i,n in store.list() if n==name),None)

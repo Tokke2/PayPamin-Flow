@@ -754,8 +754,12 @@ class RealTkAccessibilityTests(unittest.TestCase):
             connect=match_factory(Path(folder)/'match.sqlite');add_invoice(connect)
             matcher=PaymentMatcher(connect)
             row=dict(page=0,record=0,status='review',simple_review=True,values=dict(reference='',amount='',date=''))
+            import fitz
+            source=Path(folder)/'Transaktioner_test.pdf'
+            with fitz.open() as pdf:
+                pdf.new_page();pdf.save(source)
             window=self.track(tk.Toplevel(self.root))
-            dialog=PaymentMatchDialog(window,matcher,row,DIGEST,'Transaktioner_test.pdf','Example Active',_,
+            dialog=PaymentMatchDialog(window,matcher,row,DIGEST,source,'Example Active',_,
                 table_features=Mock(),open_path=Mock(),source_unchanged=lambda:True)
             self.assertIsNotNone(dialog.expected)
             self.assertEqual(dialog.amount.get(),'')
@@ -769,6 +773,54 @@ class RealTkAccessibilityTests(unittest.TestCase):
             self.assertEqual(dialog.result['remaining'],1150)
             self.assertEqual(dialog.approved_row['values']['reference'],'6585')
             with connect() as db:self.assertEqual(db.execute('SELECT paid FROM invoices').fetchone()[0],100)
+
+    def test_inline_payment_regions_draw_read_and_keep_coordinates_at_zoom_without_training(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from payment_match_ui import PaymentMatchDialog
+        from payment_matching import PaymentMatcher
+        from test_payment_matching import match_factory,add_invoice,DIGEST
+        from test_payment_suggestions import payment_doc
+        from test_payment_templates import rectangle
+        from i18n import _,set_language
+        set_language('sv')
+        with tempfile.TemporaryDirectory() as folder:
+            connect=match_factory(Path(folder)/'match.sqlite');add_invoice(connect)
+            source=Path(folder)/'Transaktioner_test.pdf'
+            with payment_doc(reference='6585') as doc:doc.save(source)
+            row=dict(page=0,record=0,status='review',simple_review=True,values=dict(reference='',amount='',date=''))
+            window=self.track(tk.Toplevel(self.root));window.geometry('950x760')
+            dialog=PaymentMatchDialog(window,PaymentMatcher(connect),row,DIGEST,source,'Example Active',_,
+                table_features=Mock(),open_path=Mock(),source_unchanged=lambda:True)
+            window.update()
+            picker=dialog.region_picker
+            self.assertIsNotNone(picker)
+            picker.render()
+            for field,text in (('reference','6585'),('amount','1250,00'),('date','2026-11-25')):
+                picker.field.set(field)
+                rect=rectangle(picker.document[0],text)
+                page=picker.document[0]
+                width,height=page.rect.width*picker.scale,page.rect.height*picker.scale
+                picker.canvas.xview_moveto(0);picker.canvas.yview_moveto(0)
+                ox,oy=picker.canvas.canvasx(0),picker.canvas.canvasy(0)
+                picker.start_draw(SimpleNamespace(x=rect[0]*width-ox,y=rect[1]*height-oy))
+                picker.end_draw(SimpleNamespace(x=rect[2]*width-ox,y=rect[3]*height-oy))
+            self.assertEqual(dialog.bank_reference,'6585')
+            self.assertEqual(dialog.amount.get(),'1250,00')
+            self.assertEqual(dialog.day.get(),'2026-11-25')
+            zones=dialog.prepared_row()['reading_zones']
+            self.assertEqual(len(zones),3)
+            picker.set_zoom(2)
+            self.assertEqual(dialog.prepared_row()['reading_zones'],zones)
+            with connect() as db:
+                self.assertEqual(db.execute('SELECT paid FROM invoices').fetchone()[0],0)
+                self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name='payment_template_examples'").fetchone())
+            document=picker.document
+            window.destroy()
+            self.assertTrue(document.is_closed)
+            self.assertIsNone(picker.job)
 
     def test_main_layout_reserves_footer_and_real_ledger_scrollbars(self):
         AccessibleStyle(ttk.Style(self.root),tkfont).apply(1.0)

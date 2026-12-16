@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Enklare betalningsinläsning: välj fakturan direkt i stället för att rita mallrutor. Kontrollera inbetalt belopp och datum, bekräfta kopplingen och låt appen lära av tydliga fält i underlaget. Oklara fält kräver fortsatt granskning. Full betalning avslutar fakturan; delbetalning lämnar resten öppet.
+Markera med en ruta var appen ska läsa i bankunderlaget samtidigt som du väljer rätt faktura. Fakturanummer, belopp och datum kan markeras direkt i matchningsdialogen, utan mallnamn. Inlärning sker först efter bekräftad betalningskoppling och bara om de markerade värdena stämmer.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.

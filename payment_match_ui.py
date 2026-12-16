@@ -36,6 +36,10 @@ class PaymentMatchDialog:
         header.pack(fill='x',pady=6)
         self.bank_label=ttk.Label(body,text=translate('Välj fakturan som betalningen gäller. Kontrollera belopp och datum – appen lär av din bekräftade koppling.\nUnderlag: {file} · sida {page} · Avläst referens: {reference}',file=self.source.name,page=row['page']+1,reference=self.bank_reference or '—'),wraplength=650,justify='left')
         self.bank_label.pack(fill='x',pady=6)
+        regions_host=ttk.Frame(body);regions_host.pack(fill='x',pady=4)
+        self.regions_host=regions_host
+        self.region_picker=None
+        ttk.Button(regions_host,text=translate('Markera var appen ska läsa'),command=self.toggle_regions).pack(anchor='w')
         fields=ttk.Frame(body);fields.pack(fill='x',pady=6)
         for index,(label,variable) in enumerate((('Inbetalt belopp',self.amount),('Betalningsdatum',self.day),('Valuta (tomt = SEK)',self.currency))):
             fields.columnconfigure(index,weight=1)
@@ -69,6 +73,29 @@ class PaymentMatchDialog:
         ResponsiveActions(actions,buttons,ttk.Frame,gap=8,row_gap=6)
         for variable in (self.amount,self.day,self.currency):variable.trace_add('write',lambda *args:self.select())
         self.reload()
+        if row.get('simple_review') or row.get('status')=='review':self.toggle_regions()
+
+    def toggle_regions(self):
+        if self.region_picker is None:
+            from payment_regions import PaymentRegionPicker
+            self.region_picker=PaymentRegionPicker(self.regions_host,self.source,self.row['page'],self.row.get('record',0),self._,self.region_changed)
+        picker=self.region_picker
+        if picker.frame.winfo_manager():
+            picker.frame.pack_forget()
+        else:
+            picker.frame.pack(fill='both',expand=True,pady=4)
+            picker.show()
+
+    def region_changed(self,field,value,zones):
+        self.row['reading_zones']=deepcopy(zones)
+        self.row['simple_review']=True
+        if field=='reference':
+            self.bank_reference=value
+            self.row['values']['reference']=value
+            self.bank_label.configure(text=self._('Välj fakturan som betalningen gäller. Kontrollera belopp och datum – appen lär av din bekräftade koppling.\nUnderlag: {file} · sida {page} · Avläst referens: {reference}',file=self.source.name,page=self.row['page']+1,reference=value or '—'))
+            self.reload()
+        elif field=='amount':self.amount.set(value)
+        elif field=='date':self.day.set(value)
 
     def prepared_row(self):
         row=deepcopy(self.row)

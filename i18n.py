@@ -14,6 +14,11 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Markera var appen ska läsa": "Mark where the app should read",
+    "Välj fält och dra en ruta runt värdet i bankunderlaget. Rutorna lärs först när fakturakopplingen bekräftas.": "Select a field and draw a box around the value in the bank document. Regions are learned only after the invoice link is approved.",
+    "Avläst i rutan: {value}": "Read from the region: {value}",
+    "Underlaget saknar läsbar text. Rutor kan inte läras utan OCR.": "The document has no readable text. Regions cannot be learned without OCR.",
+
     "Kontrollera vald faktura, inbetalt belopp och betalningsdatum från bankunderlaget.": "Check the selected invoice, received amount and payment date against the bank document.",
     "Välj faktura för betalningen": "Choose the invoice for this payment",
     "Sök faktura eller kund:": "Search invoice or customer:",

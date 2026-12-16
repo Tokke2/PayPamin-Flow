@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.46
+
+- Add inline PDF region marking to uncertain invoice/payment matching: choose invoice number, amount or payment date and draw a box in the bank document, in the same dialog as invoice selection. Keep zoom, scrolling and immediate raw-text feedback without template names or the advanced editor.
+- Learn approved normalized regions only after confirmed document allocations. Verify the marked values against the approved invoice/reference, amount, currency and date; reject wrong-page/record, empty or mismatched evidence. Marking alone, cancellation or failed payment approval never trains. Image-only documents still need OCR rather than invented text; preserve duplicate, partial-payment and historical-snapshot protections.
+
 ## 0.7.45
 
 - Simplify uncertain payment intake: go directly to invoice selection instead of opening the zone/template editor. Propose labelled bank amount/date/reference, allow missing/corrected values in the matching dialog, and never substitute invoice balance or today’s date for bank evidence. The advanced editor remains optional.

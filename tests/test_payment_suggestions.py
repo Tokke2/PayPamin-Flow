@@ -113,3 +113,35 @@ class PaymentSuggestionTests(unittest.TestCase):
         rows[0]['manual_invoice_override']=True
         self.assertFalse(learn_confirmed_matches(self.store,self.path,rows))
         self.assertEqual(self.store.list(),[])
+
+    def test_explicit_rectangles_learn_unlabelled_duplicate_reference_location(self):
+        from test_payment_templates import rectangle
+        with fitz.open() as doc:
+            page=doc.new_page(width=600,height=800)
+            page.insert_text((30,40),'Example bank static heading')
+            for y,text in ((100,'6585'),(140,'1250,00'),(180,'2026-11-25'),(240,'Customer 6585')):page.insert_text((190,y),text)
+            row=dict(page=0,record=0,status='fortnox',simple_review=True,
+                     values=dict(reference='6585',amount='1250,00',date='2026-11-25'))
+            row['reading_zones']=[dict(page=0,record=0,field=field,rect=rectangle(page,text))
+                for field,text in (('reference','6585'),('amount','1250,00'),('date','2026-11-25'))]
+            doc.save(self.path)
+        self.assertEqual(self.store.list(),[])  # drawing alone is never training
+        self.assertTrue(learn_confirmed_matches(self.store,self.path,[row]))
+        with fitz.open(self.path) as doc:
+            self.assertEqual(self.store.match(doc)[1][0]['values']['reference'],'6585')
+
+    def test_wrong_or_empty_marked_reference_never_becomes_learning(self):
+        from test_payment_templates import rectangle
+        with payment_doc(reference='6585') as doc:
+            doc.save(self.path);rows=suggest_document(doc)
+            # The selected invoice number is 6585, but the marked box is amount.
+            rows[0]['reading_zones']=[dict(page=0,record=0,field='reference',rect=rectangle(doc[0],'1250,00'))]
+        self.assertFalse(learn_confirmed_matches(self.store,self.path,rows))
+        self.assertEqual(self.store.list(),[])
+
+    def test_marked_zone_cannot_train_another_page_or_record(self):
+        with payment_doc(reference='6585') as doc:
+            doc.save(self.path);rows=suggest_document(doc)
+        rows[0]['reading_zones']=[dict(page=1,record=0,field='reference',rect=[.1,.1,.2,.2])]
+        self.assertFalse(learn_confirmed_matches(self.store,self.path,rows))
+        self.assertEqual(self.store.list(),[])
