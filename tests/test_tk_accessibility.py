@@ -487,6 +487,7 @@ class RealTkAccessibilityTests(unittest.TestCase):
             window._defaults_summary_text=lambda:'Default reminder terms'
             company=app.COMPANY_REGISTRY.create('Example Second')
             window.start_company_switch=Mock(return_value=False)
+            window.company_profiles=Mock()
             try:
                 with patch.object(app,'monitor_work_area',return_value=(0,0,1000,740)):
                     app.ReminderApp.build(window)
