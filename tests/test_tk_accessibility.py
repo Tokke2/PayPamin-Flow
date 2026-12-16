@@ -424,8 +424,7 @@ class RealTkAccessibilityTests(unittest.TestCase):
                 window=self.track(tk.Toplevel(self.root));window.geometry('640x430+10+10')
                 def inspect_and_cancel():
                     try:
-                        window.geometry('640x430+10+10')
-                        window.update_idletasks()
+                        window.update()
                         def descendants(widget):
                             for child in widget.winfo_children():
                                 yield child
@@ -445,8 +444,10 @@ class RealTkAccessibilityTests(unittest.TestCase):
             def prepare(window):
                 # Inspect only once the complete editor reaches its modal loop,
                 # not after an arbitrary timer that can fire during construction.
+                window.geometry('640x430+10+10')
+                window.update()
                 window.grab_set()
-                window.after_idle(window._inspect_editor)
+                window.after(100,window._inspect_editor)
             owner=SimpleNamespace(_new_toplevel=new_window,refresh=Mock(),_prepare_modal_toplevel=prepare)
             owner._dialog_form=MethodType(app.ReminderApp._dialog_form,owner)
             try:
