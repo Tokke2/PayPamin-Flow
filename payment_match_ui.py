@@ -26,54 +26,65 @@ class PaymentMatchDialog:
 
         self.invoices={}
         self.expected=None
-        footer=ttk.Frame(window,padding=10);footer.pack(side='bottom',fill='x')
+        # The PDF is never inside the form's scrolling canvas. Both panes use
+        # the full available height, with essential actions pinned on the right.
+        self.panes=ttk.Panedwindow(window,orient='horizontal')
+        self.panes.pack(fill='both',expand=True)
+        self.preview_panel=ttk.Frame(self.panes,padding=8,width=650)
+        self.controls_panel=ttk.Frame(self.panes,width=430)
+        self.panes.add(self.preview_panel,weight=3)
+        self.panes.add(self.controls_panel,weight=2)
+        self.controls_panel.pack_propagate(False)
+        footer=ttk.Frame(self.controls_panel,padding=8);footer.pack(side='bottom',fill='x')
         self.confirm_button=ttk.Button(footer,text=translate('Koppla och registrera betalning'),command=self.confirm,style='Accent.TButton')
-        later=ttk.Button(footer,text=translate('Granska senare'),command=window.destroy)
-        skip_button=ttk.Button(footer,text=translate('Bekräfta markerad rad – hoppa över'),command=self.confirm_skip)
-        ResponsiveActions(footer,(self.confirm_button,skip_button,later),ttk.Frame,gap=8,row_gap=6)
-        surface=ScrollableForm(window,tk,ttk,padding=12);body=surface.form
+        self.confirm_button.pack(fill='x',pady=3)
+        self.skip_button=ttk.Button(footer,text=translate('Bekräfta markerad rad – hoppa över'),command=self.confirm_skip)
+        self.skip_button.pack(fill='x',pady=3)
+        self.ignore_button=ttk.Button(footer,text=translate('Ignorera hela filen…'),command=self.confirm_ignore_file)
+        self.ignore_button.pack(fill='x',pady=3)
+        ttk.Button(footer,text=translate('Granska senare'),command=window.destroy).pack(fill='x',pady=3)
+        surface=ScrollableForm(self.controls_panel,tk,ttk,padding=10);body=surface.form
         self.surface=surface
-        header=ttk.Label(body,text=translate('Aktivt företag: {name}',name=company),style='Heading.TLabel',wraplength=650)
-        header.pack(fill='x',pady=6)
-        self.bank_label=ttk.Label(body,text=translate('Välj fakturan som betalningen gäller. Kontrollera belopp och datum – appen lär av din bekräftade koppling.\nUnderlag: {file} · sida {page} · Avläst referens: {reference}',file=self.source.name,page=row['page']+1,reference=self.bank_reference or '—'),wraplength=650,justify='left')
-        self.bank_label.pack(fill='x',pady=6)
+        for sequence in ('<MouseWheel>','<Button-4>','<Button-5>'):
+            window.bind(sequence,surface._on_mousewheel,add='+')
+        def label(parent,text,**kwargs):
+            widget=ttk.Label(parent,text=text,wraplength=380,justify='left',**kwargs)
+            widget.pack(fill='x',pady=3)
+            widget.bind('<Configure>',lambda e:widget.configure(wraplength=max(100,e.width)))
+            return widget
+        label(body,translate('Aktivt företag: {name}',name=company),style='Heading.TLabel')
+        self.bank_label=label(body,translate('Underlag: {file} · sida {page} · Referens: {reference}',file=self.source.name,page=row['page']+1,reference=self.bank_reference or '—'))
         payer=str(row.get('values',{}).get('payer','')).strip()
-        if payer:ttk.Label(body,text=translate('Avläst kund / betalare: {payer}',payer=payer),wraplength=650).pack(fill='x')
-        regions_host=ttk.Frame(body);regions_host.pack(fill='x',pady=4)
-        self.regions_host=regions_host
+        if payer:label(body,translate('Avläst kund / betalare: {payer}',payer=payer))
+        self.picker_controls=ttk.LabelFrame(body,text=translate('1. Visa och markera i PDF'),padding=6)
+        self.picker_controls.pack(fill='x',pady=6)
+        self.regions_host=self.preview_panel
         self.region_picker=None
-        ttk.Button(regions_host,text=translate('Markera var appen ska läsa'),command=self.toggle_regions).pack(anchor='w')
-        fields=ttk.Frame(body);fields.pack(fill='x',pady=6)
-        for index,(label,variable) in enumerate((('Inbetalt belopp',self.amount),('Betalningsdatum',self.day),('Valuta (tomt = SEK)',self.currency))):
-            fields.columnconfigure(index,weight=1)
-            ttk.Label(fields,text=translate(label)).grid(row=0,column=index,sticky='w',padx=4)
-            ttk.Entry(fields,textvariable=variable,width=14).grid(row=1,column=index,sticky='ew',padx=4)
-        ttk.Label(body,text=translate('Kontrollera mottagare mot aktivt företag. Saknade värden fylls från bankunderlaget, aldrig från fakturans saldo. Datum anges ÅÅÅÅ-MM-DD.'),wraplength=650,justify='left').pack(fill='x',pady=4)
-        searchbar=ttk.Frame(body);searchbar.pack(fill='x',pady=8)
+        fields=ttk.LabelFrame(body,text=translate('2. Kontrollera avlästa värden'),padding=6);fields.pack(fill='x',pady=6)
+        fields.columnconfigure(1,weight=1)
+        for index,(caption,variable) in enumerate((('Inbetalt belopp',self.amount),('Betalningsdatum',self.day),('Valuta (tomt = SEK)',self.currency))):
+            ttk.Label(fields,text=translate(caption)).grid(row=index,column=0,sticky='w',padx=4,pady=3)
+            ttk.Entry(fields,textvariable=variable,width=16).grid(row=index,column=1,sticky='ew',padx=4,pady=3)
+        searchbar=ttk.LabelFrame(body,text=translate('3. Välj faktura'),padding=6);searchbar.pack(fill='x',pady=6)
         self.search=tk.StringVar(master=window)
-        ttk.Label(searchbar,text=translate('Sök faktura eller kund:')).pack(anchor='w')
         entry=ttk.Entry(searchbar,textvariable=self.search);entry.pack(fill='x')
         entry.bind('<Return>',lambda e:self.reload())
-        ttk.Button(searchbar,text=translate('Sök faktura'),command=self.reload).pack(anchor='e')
+        ttk.Button(searchbar,text=translate('Sök faktura eller kund:'),command=self.reload).pack(fill='x',pady=3)
         table=ttk.Frame(body);table.pack(fill='both',expand=True)
         columns=('invoice_no','customer','amount','paid','balance','currency')
         labels=dict(zip(columns,[translate(v) for v in ('Fakturanr','Kund','Fakturabelopp','Betalt','Saldo','Valuta')]))
-        self.tree=ttk.Treeview(table,columns=columns,show='headings',selectmode='browse',height=7)
+        self.tree=ttk.Treeview(table,columns=columns,show='headings',selectmode='browse',height=5)
         self.tree.grid(row=0,column=0,sticky='nsew');table.rowconfigure(0,weight=1);table.columnconfigure(0,weight=1)
         scroll=ttk.Scrollbar(table,orient='vertical',command=self.tree.yview);scroll.grid(row=0,column=1,sticky='ns')
         horizontal=ttk.Scrollbar(table,orient='horizontal',command=self.tree.xview);horizontal.grid(row=1,column=0,sticky='ew')
         self.tree.configure(yscrollcommand=scroll.set,xscrollcommand=horizontal.set)
         for key in columns:
-            self.tree.heading(key,text=labels[key]);self.tree.column(key,width=160 if key=='customer' else 105,minwidth=80)
+            self.tree.heading(key,text=labels[key]);self.tree.column(key,width=150 if key=='customer' else 85,minwidth=65)
         table_features(self.tree,columns,labels,initial_sort='invoice_no')
         self.tree.bind('<<TreeviewSelect>>',lambda e:self.select())
         self.details=tk.StringVar(master=window)
-        label=ttk.Label(body,textvariable=self.details,wraplength=650,justify='left');label.pack(fill='x',pady=10)
-        label.bind('<Configure>',lambda e:label.configure(wraplength=max(180,e.width)))
-        actions=ttk.Frame(body);actions.pack(fill='x',pady=8)
-        buttons=(ttk.Button(actions,text=translate('Visa bankunderlag'),command=self.toggle_regions),
-                 ttk.Button(actions,text=translate('Visa originalfaktura'),command=self.open_invoice))
-        ResponsiveActions(actions,buttons,ttk.Frame,gap=8,row_gap=6)
+        details=label(body,'');details.configure(textvariable=self.details)
+        ttk.Button(body,text=translate('Visa originalfaktura'),command=self.open_invoice).pack(fill='x',pady=4)
         for variable in (self.amount,self.day,self.currency):variable.trace_add('write',lambda *args:self.select())
         self.reload()
         self.toggle_regions()
@@ -81,23 +92,19 @@ class PaymentMatchDialog:
     def toggle_regions(self):
         if self.region_picker is None:
             from payment_regions import PaymentRegionPicker
-            self.region_picker=PaymentRegionPicker(self.regions_host,self.source,self.row['page'],self.row.get('record',0),self._,self.region_changed)
-        picker=self.region_picker
-        if picker.frame.winfo_manager():
-            picker.frame.pack_forget()
-        else:
-            picker.frame.pack(fill='both',expand=True,pady=4)
-            picker.show()
-            if self.row.get('reading_zones'):
-                picker.zones=deepcopy(self.row['reading_zones'])
+            self.region_picker=PaymentRegionPicker(self.regions_host,self.source,self.row['page'],self.row.get('record',0),self._,self.region_changed,controls_parent=self.picker_controls)
+            self.region_picker.frame.pack(fill='both',expand=True)
+            self.region_picker.zones=deepcopy(self.row.get('reading_zones',[])+self.row.get('file_ignore_zones',[]))
+        self.region_picker.show()
 
     def region_changed(self,field,value,zones):
-        self.row['reading_zones']=deepcopy(zones)
+        self.row['reading_zones']=deepcopy([z for z in zones if z['field']!='file_ignore'])
+        self.row['file_ignore_zones']=deepcopy([z for z in zones if z['field']=='file_ignore'])
         self.row['simple_review']=True
         if field=='reference' and value.strip():
             self.bank_reference=value
             self.row['values']['reference']=value
-            self.bank_label.configure(text=self._('Välj fakturan som betalningen gäller. Kontrollera belopp och datum – appen lär av din bekräftade koppling.\nUnderlag: {file} · sida {page} · Avläst referens: {reference}',file=self.source.name,page=self.row['page']+1,reference=value or '—'))
+            self.bank_label.configure(text=self._('Underlag: {file} · sida {page} · Referens: {reference}',file=self.source.name,page=self.row['page']+1,reference=value or '—'))
             self.reload()
         elif field=='amount' and value.strip():self.amount.set(value)
         elif field=='date' and value.strip():self.day.set(value)
@@ -122,6 +129,36 @@ class PaymentMatchDialog:
             self.messagebox.showerror(self._('Betalningsmatchning'),str(exc),parent=self.window);return
         self.approved_row=self.draft_row();self.approved_row['status']='skipped'
         self.result=dict(skipped=True,fully_paid=False,invoice_no='',invoice_id=None,paid=0,remaining=0)
+        self.window.destroy()
+
+    def confirm_ignore_file(self):
+        # A file decision never requires an invoice, amount or payment date.
+        picker=self.region_picker
+        zones=self.row.get('file_ignore_zones',[])
+        rule=None
+        try:
+            if not self.source_unchanged():
+                raise ValueError(self._('Bankunderlaget har ändrats. Läs in filen igen innan du kopplar betalningen.'))
+            if picker.ignore_similar.get():
+                from payment_file_rules import make_rule
+                if picker.document is None:raise ValueError(self._('Öppna PDF-filen innan du skapar en ignoreringsregel.'))
+                rule=make_rule(picker.document,zones)
+        except Exception as exc:
+            logger.exception('Could not prepare file exclusion')
+            self.messagebox.showerror(self._('Ignorera hela filen…'),str(exc),parent=self.window);return
+        text=self._('Ignorera hela filen {file}? Inga fler betalningar i filen granskas. Tidigare bokningar ändras inte.',file=self.source.name)
+        if rule:
+            text+='\n\n'+self._('Ignorera även andra filer med samma sidantal, sidformat och ALLA markerade texter på samma plats:\n{text}\nDet kan dölja betalningar. Välj dokumenttypens kännetecken, inte bara bankens namn.',text='\n'.join(z['text'] for z in rule['selections']))
+        if not self.messagebox.askyesno(self._('Ignorera hela filen…'),text,parent=self.window):return
+        # Recheck after the confirmation; the document could have changed while
+        # the user was reading the question.
+        try:
+            if not self.source_unchanged():raise ValueError(self._('Bankunderlaget har ändrats. Läs in filen igen innan du kopplar betalningen.'))
+        except Exception as exc:
+            logger.exception('Source changed during file-exclusion approval')
+            self.messagebox.showerror(self._('Ignorera hela filen…'),str(exc),parent=self.window);return
+        self.approved_row=self.draft_row()
+        self.result=dict(ignored_file=True,ignore_rule=rule)
         self.window.destroy()
 
     def prepared_row(self):

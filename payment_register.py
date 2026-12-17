@@ -13,6 +13,8 @@ import tempfile
 class PaymentRegister:
     def __init__(self,connect,path):
         self.connect,self.path=connect,Path(path)
+        from payment_file_rules import FileRuleStore
+        FileRuleStore(connect)
         with connect() as db:
             db.execute('CREATE TABLE IF NOT EXISTS payment_documents (digest TEXT PRIMARY KEY, completed TEXT NOT NULL,payload TEXT NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS payment_drafts (digest TEXT NOT NULL,page INTEGER NOT NULL,record INTEGER NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(digest,page,record))')
@@ -56,8 +58,10 @@ class PaymentRegister:
             documents=[dict(r) for r in db.execute('SELECT * FROM payment_documents ORDER BY digest')]
             drafts=[dict(r) for r in db.execute('SELECT * FROM payment_drafts ORDER BY digest,page,record')]
             links=[dict(r) for r in db.execute('SELECT * FROM bank_payment_allocations ORDER BY created,payment_key')]
-        for entry in documents+drafts:entry['payload']=json.loads(entry['payload'])
-        payload=dict(format=1,documents=documents,links=links,drafts=drafts)
+            ignored=[dict(r) for r in db.execute('SELECT * FROM payment_ignored_files ORDER BY digest')]
+            rules=[dict(r) for r in db.execute('SELECT * FROM payment_file_rules ORDER BY id')]
+        for entry in documents+drafts+rules:entry['payload']=json.loads(entry['payload'])
+        payload=dict(format=1,documents=documents,links=links,drafts=drafts,ignored_files=ignored,file_rules=rules)
         if self.path.is_symlink():raise ValueError('Payment JSON registry must not be a symbolic link')
         self.path.parent.mkdir(parents=True,exist_ok=True)
         fd,name=tempfile.mkstemp(prefix='.payment-register-',suffix='.json',dir=self.path.parent)

@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Visa hela bankoriginalet med sidbyte och zoom. Avlästa värden sparas till nästa granskning. Underlag kan kopplas till redan betalda fakturor utan ändrat saldo. Företagslokalt JSON-register sparar hanterade underlag; markerade och bekräftade skip-rader kan läras säkert.
+Större PDF-förhandsvisning till vänster, kontroller och fasta åtgärdsknappar till höger. Ignorera en hel betalningsfil eller bekräfta en regel utifrån markerad text. Undantag sparas per företag i det lokala JSON-registret och kan återaktiveras. Inga betalningar bokas av en ignoreringsregel.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.

@@ -11,7 +11,7 @@ logger=logging.getLogger(__name__)
 
 
 class PaymentRegionPicker:
-    def __init__(self,parent,source,page_index,record,translate,on_change):
+    def __init__(self,parent,source,page_index,record,translate,on_change,*,controls_parent=None):
         import tkinter as tk
         from tkinter import ttk
         self.tk,self._,self.on_change=tk,translate,on_change
@@ -20,25 +20,35 @@ class PaymentRegionPicker:
         self.scale=1;self.zoom=1;self.zones=[];self.fit_mode='page'
         self.record_page=page_index
         self.frame=ttk.Frame(parent)
-        toolbar=ttk.Frame(self.frame);toolbar.pack(fill='x')
+        host=controls_parent if controls_parent is not None else self.frame
+        toolbar=ttk.Frame(host);toolbar.pack(fill='x')
         self.field=tk.StringVar(master=parent,value='reference')
+        labels=dict(reference=translate('Fakturanr'),amount=translate('Inbetalt belopp'),date=translate('Betalningsdatum'),
+                    skip=translate('⏭ Markera för att skippa'),file_ignore=translate('Kännetecken för filer att ignorera'))
+        self.field_choice=ttk.Combobox(toolbar,state='readonly',values=list(labels.values()))
+        self.field_choice.current(0);self.field_choice.pack(fill='x',pady=3)
+        self.field_choice.bind('<<ComboboxSelected>>',lambda e:self.field.set(list(labels)[self.field_choice.current()]))
+        zoom_bar=ttk.Frame(host);zoom_bar.pack(fill='x')
         controls=[]
-        for key,label in (('reference','Fakturanr'),('amount','Inbetalt belopp'),('date','Betalningsdatum'),('skip','⏭ Markera för att skippa')):
-            controls.append(ttk.Radiobutton(toolbar,text=translate(label),variable=self.field,value=key))
         for label,command in (('−',lambda:self.set_zoom(self.zoom-.25)),('+',lambda:self.set_zoom(self.zoom+.25)),('Anpassa sida',lambda:self.fit('page')),('Anpassa bredd',lambda:self.fit('width'))):
-            controls.append(ttk.Button(toolbar,text=translate(label),command=command,width=12 if len(label)>2 else 3))
+            controls.append(ttk.Button(zoom_bar,text=translate(label),command=command,width=12 if len(label)>2 else 3))
         self.zoom_text=tk.StringVar(master=parent,value='100 %')
-        controls.append(ttk.Label(toolbar,textvariable=self.zoom_text))
-        self.actions=ResponsiveActions(toolbar,controls,ttk.Frame,gap=4,row_gap=4)
-        nav=ttk.Frame(self.frame);nav.pack(fill='x')
-        ttk.Button(nav,text='◀',command=lambda:self.change_page(-1)).pack(side='left')
+        controls.append(ttk.Label(zoom_bar,textvariable=self.zoom_text))
+        self.actions=ResponsiveActions(zoom_bar,controls,ttk.Frame,gap=4,row_gap=4)
+        nav=ttk.Frame(host);nav.pack(fill='x',pady=3)
+        ttk.Button(nav,text='◀',width=3,command=lambda:self.change_page(-1)).pack(side='left')
         self.page_text=tk.StringVar(master=parent)
         ttk.Label(nav,textvariable=self.page_text).pack(side='left',padx=8)
-        ttk.Button(nav,text='▶',command=lambda:self.change_page(1)).pack(side='left')
-        self.status=tk.StringVar(master=parent,value=translate('Välj fält och dra en ruta runt värdet i bankunderlaget. Rutorna lärs först när fakturakopplingen bekräftas.'))
-        ttk.Label(self.frame,textvariable=self.status,wraplength=650,justify='left').pack(fill='x',pady=4)
+        ttk.Button(nav,text='▶',width=3,command=lambda:self.change_page(1)).pack(side='left')
+        ttk.Button(host,text=translate('Ångra senaste markeringen'),command=self.undo_zone).pack(fill='x',pady=3)
+        self.ignore_similar=tk.BooleanVar(master=parent,value=False)
+        ttk.Checkbutton(host,text=translate('Ignorera även filer med markerad text'),variable=self.ignore_similar).pack(anchor='w',pady=3)
+        self.status=tk.StringVar(master=parent,value=translate('Välj vad appen ska läsa och dra en ruta i PDF:en. Bekräfta till höger för att spara.'))
+        status=ttk.Label(host,textvariable=self.status,wraplength=360,justify='left')
+        status.pack(fill='x',pady=4)
+        status.bind('<Configure>',lambda e:status.configure(wraplength=max(100,e.width)))
         viewport=ttk.Frame(self.frame);viewport.pack(fill='both',expand=True)
-        self.canvas=tk.Canvas(viewport,width=500,height=420,background='#eeeeee',highlightthickness=1)
+        self.canvas=tk.Canvas(viewport,width=500,height=420,background='#eeeeee',highlightthickness=1,takefocus=1)
         self.canvas.grid(row=0,column=0,sticky='nsew');viewport.columnconfigure(0,weight=1);viewport.rowconfigure(0,weight=1)
         vertical=ttk.Scrollbar(viewport,orient='vertical',command=self.canvas.yview);vertical.grid(row=0,column=1,sticky='ns')
         horizontal=ttk.Scrollbar(viewport,orient='horizontal',command=self.canvas.xview);horizontal.grid(row=1,column=0,sticky='ew')
@@ -49,6 +59,8 @@ class PaymentRegionPicker:
         self.canvas.bind('<ButtonRelease-1>',self.end_draw)
         self.canvas.bind('<Control-MouseWheel>',self.wheel)
         self.canvas.bind('<Control-Button-4>',self.wheel);self.canvas.bind('<Control-Button-5>',self.wheel)
+        for sequence in ('<MouseWheel>','<Button-4>','<Button-5>'):
+            self.canvas.bind(sequence,self.scroll)
         self.frame.bind('<Destroy>',self.destroyed,add='+')
 
     def show(self):
@@ -77,6 +89,17 @@ class PaymentRegionPicker:
         if self.document is None:return
         self.page_index=min(len(self.document)-1,max(0,self.page_index+delta))
         self.render();self.canvas.xview_moveto(0);self.canvas.yview_moveto(0)
+
+    def undo_zone(self):
+        if not self.zones:return
+        removed=self.zones.pop();self.draw_zones()
+        if not any(z['field']=='file_ignore' for z in self.zones):self.ignore_similar.set(False)
+        self.on_change(removed['field'],'',list(self.zones))
+
+    def scroll(self,event):
+        direction=1 if getattr(event,'num',None)==4 or getattr(event,'delta',0)>0 else -1
+        self.canvas.yview_scroll(-direction*3,'units')
+        return 'break'
 
     def set_zoom(self,value):
         self.zoom=max(.5,min(6,value));self.zoom_text.set(f'{round(self.zoom*100)} %');self.render()
@@ -114,7 +137,7 @@ class PaymentRegionPicker:
             if zone['page']!=self.page_index:continue
             x0,y0,x1,y1=zone['rect']
             self.canvas.create_rectangle(x0*page.rect.width*self.scale,y0*page.rect.height*self.scale,
-                x1*page.rect.width*self.scale,y1*page.rect.height*self.scale,outline='#ae2222' if zone['field']=='skip' else '#146c43',width=2,tags='zone')
+                x1*page.rect.width*self.scale,y1*page.rect.height*self.scale,outline='#ae2222' if zone['field'] in ('skip','file_ignore') else '#146c43',width=2,tags='zone')
 
     def start_draw(self,event):
         if self.document is None:return
@@ -138,16 +161,22 @@ class PaymentRegionPicker:
         rect=[max(0,min(1,x0/width)),max(0,min(1,y0/height)),max(0,min(1,x1/width)),max(0,min(1,y1/height))]
         if rect[2]<=rect[0] or rect[3]<=rect[1]:return
         field=self.field.get()
-        if self.page_index!=self.record_page:
+        if self.page_index!=self.record_page and field!='file_ignore':
             self.status.set(self._('Markera på betalningens sida. Övriga sidor kan förhandsgranskas.'));return
         zone=dict(page=self.page_index,record=self.record,field=field,rect=rect)
-        layout=dict(format=1,zones=[zone],ignored_pages=[])
+        mapped=dict(zone,field='reference') if field=='file_ignore' else zone
+        layout=dict(format=1,zones=[mapped],ignored_pages=[])
         try:
             values=preview_page(self.document,layout,self.page_index,self.record)
-            self.zones=[z for z in self.zones if z['field']!=field]+[zone]
+            value=values.get(mapped['field'],'')
+            if field=='file_ignore':
+                if len([z for z in self.zones if z['field']==field])>=8:
+                    self.status.set(self._('Högst åtta kännetecken. Ångra en markering för att välja om.'));return
+                self.zones.append(zone);self.ignore_similar.set(True)
+            else:self.zones=[z for z in self.zones if z['field']!=field]+[zone]
             self.draw_zones()
-            self.status.set(self._('Avläst i rutan: {value}',value=values.get(field,'') or '—'))
-            self.on_change(field,values.get(field,''),list(self.zones))
+            self.status.set(self._('Avläst i rutan: {value}',value=value or '—'))
+            self.on_change(field,value,list(self.zones))
         except Exception as exc:
             logger.exception('Inline payment region read failed');self.status.set(str(exc))
 

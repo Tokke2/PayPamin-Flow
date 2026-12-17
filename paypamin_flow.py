@@ -3291,7 +3291,8 @@ class ReminderApp(tk.Tk):
         self.scan_company_import_button=ttk.Button(actions,text=_('Skanna importmapp'),command=self.scan_import_folder,style='Accent.TButton')
         self.payment_folder_button=ttk.Button(actions,text=_('Välj betalningsmapp…'),command=self.configure_payment_folder)
         self.payment_scan_button=ttk.Button(actions,text=_('Skanna betalningsmapp'),command=lambda:self.read_payment_pdfs(folder=True))
-        self._company_folder_actions=ResponsiveActions(actions,(self.open_company_import_button,self.scan_company_import_button,self.payment_folder_button,self.payment_scan_button),ttk.Frame,gap=space.gap,row_gap=space.row)
+        self.payment_ignored_button=ttk.Button(actions,text=_('Ignorerade betalningsfiler…'),command=self.payment_ignored_files)
+        self._company_folder_actions=ResponsiveActions(actions,(self.open_company_import_button,self.scan_company_import_button,self.payment_folder_button,self.payment_scan_button,self.payment_ignored_button),ttk.Frame,gap=space.gap,row_gap=space.row)
         ReminderApp._refresh_company_selector(self)
 
     def _company_handoff_waiting(self):
@@ -3412,6 +3413,8 @@ class ReminderApp(tk.Tk):
             matcher=PaymentMatcher(connect)
             from payment_register import PaymentRegister
             register=PaymentRegister(connect,Path(DB_PATH).parent/'payment-register.json')
+            from payment_file_rules import FileRuleStore
+            file_rules=FileRuleStore(connect)
             def sync_register():
                 try:register.sync()
                 except Exception:
@@ -3430,6 +3433,17 @@ class ReminderApp(tk.Tk):
                     if register.complete(digest):
                         if not automatic:reports.append(_('{file}: redan hanterad – ingen ny inläsning.',file=Path(path).name))
                         continue
+                    if file_rules.ignored(digest):
+                        if not automatic:reports.append(_('{file}: filen är ignorerad. Ändra via Ignorerade betalningsfiler…',file=Path(path).name))
+                        continue
+                    rule_id=file_rules.match_file(path)
+                    if rule_id:
+                        if digest!=file_sha256(path):raise ValueError(_('Bankunderlaget har ändrats. Läs in filen igen innan du kopplar betalningen.'))
+                        file_rules.ignore(digest,Path(path).name,rule_id=rule_id)
+                        sync_register()
+                        log_activity('payment_import','file_ignored','completed',rule_id=rule_id)
+                        if not automatic:reports.append(_('{file}: ignorerad enligt din markerade textregel.',file=Path(path).name))
+                        continue
                     rows=register.rows(digest)
                     if rows is None:rows=import_payment_pdf(path,store,review)
                     if rows is None:
@@ -3440,6 +3454,7 @@ class ReminderApp(tk.Tk):
                     register.save_rows(digest,rows)
                     sync_register()
                     complete=bool(rows)
+                    ignored_file=False
                     for row in rows:
                         status=_('Ignorerad – C/IF, annat system') if row['status']=='ignored' else _('Fortnox – avläst, inte betalmarkerad')
                         if row['status']=='skipped':status=_('Markerad rad överhoppad – ingen faktura ändrad')
@@ -3450,6 +3465,14 @@ class ReminderApp(tk.Tk):
                             else:
                                 if automatic and self.state()=='withdrawn':self.deiconify()
                                 result=ReminderApp.review_payment_match(self,matcher,path,row,digest)
+                                if result and result.get('ignored_file'):
+                                    if digest!=file_sha256(path):raise ValueError(_('Bankunderlaget har ändrats. Läs in filen igen innan du kopplar betalningen.'))
+                                    file_rules.ignore(digest,Path(path).name,rule=result.get('ignore_rule'))
+                                    sync_register()
+                                    reports.append(_('{file}: hela filen ignorerad. Tidigare bokningar är oförändrade.',file=Path(path).name))
+                                    log_activity('payment_import','file_ignored','completed',has_rule=bool(result.get('ignore_rule')))
+                                    ignored_file=True
+                                    break
                                 register.draft(digest,row)
                                 sync_register()
                                 if result and result.get('skipped'):
@@ -3462,6 +3485,7 @@ class ReminderApp(tk.Tk):
                                     complete=False
                                     status=_('Inte kopplad – kvar för granskning')
                         reports.append(_('{file} · sida {page} · betalning {record}: {reference} · {amount} · {status}',file=Path(path).name,page=row['page']+1,record=row['record']+1,reference=row['values'].get('reference',''),amount=row['values'].get('amount',''),status=status))
+                    if ignored_file:continue
                     if complete and digest==file_sha256(path):
                         # Only fully confirmed documents become reading evidence.
                         # Learning failure must never obscure a committed payment.
@@ -3508,20 +3532,67 @@ class ReminderApp(tk.Tk):
             window.destroy()
             raise
         window._payment_match_dialog=dialog
-        x,y,width,height=preview_dialog_bounds(monitor_work_area(self),self._px(1000))
+        x,y,width,height=preview_dialog_bounds(monitor_work_area(self),self._px(1280))
         window.geometry(f'{width}x{height}{x:+d}{y:+d}')
         self._prepare_modal_toplevel(window)
         self.wait_window(window)
         row.update(dialog.approved_row or dialog.draft_row())
         if dialog.result and dialog.result.get('skipped'):
             log_activity('payment_import','skipped','completed',page=row['page'],record=row.get('record',0))
-        if dialog.result and not dialog.result.get('skipped'):
+        if dialog.result and not (dialog.result.get('skipped') or dialog.result.get('ignored_file')):
             result=dialog.result
             log_activity('payment_import','linked_existing' if result.get('already_paid') else 'allocated','completed',invoice_id=result['invoice_id'],invoice_no=result['invoice_no'],
                          paid=result['paid'],remaining=result['remaining'],payment_date=row['values']['date'])
             refresh_json_journal(parent=self)
             self.refresh()
         return dialog.result
+
+    def payment_ignored_files(self):
+        """Reversible whole-file exclusions, separate from invoice ignoring."""
+        from payment_file_rules import FileRuleStore
+        from payment_matching import PaymentMatcher
+        from payment_register import PaymentRegister
+        PaymentMatcher(connect)
+        store=FileRuleStore(connect)
+        window=self._new_toplevel(_('Ignorerade betalningsfiler…'))
+        window.geometry('760x500')
+        footer=ttk.Frame(window,padding=8);footer.pack(side='bottom',fill='x')
+        ttk.Label(window,text=_('Återaktivera en fil eller textregel för att granska igen. Om filen hör till en regel stängs även regeln av, annars skulle filen ignoreras igen. Inga tidigare bokningar ändras.'),wraplength=700,justify='left').pack(fill='x',padx=12,pady=12)
+        holder=ttk.Frame(window,padding=8);holder.pack(fill='both',expand=True)
+        holder.rowconfigure(0,weight=1);holder.columnconfigure(0,weight=1)
+        columns=('kind','name')
+        labels=dict(kind=_('Typ'),name=_('Fil / markerad text'))
+        tree=ttk.Treeview(holder,columns=columns,show='headings',selectmode='browse')
+        tree.grid(row=0,column=0,sticky='nsew')
+        for key in columns:
+            tree.heading(key,text=labels[key]);tree.column(key,width=100 if key=='kind' else 550,minwidth=80)
+        scroll=ttk.Scrollbar(holder,orient='vertical',command=tree.yview);scroll.grid(row=0,column=1,sticky='ns')
+        horizontal=ttk.Scrollbar(holder,orient='horizontal',command=tree.xview);horizontal.grid(row=1,column=0,sticky='ew')
+        tree.configure(yscrollcommand=scroll.set,xscrollcommand=horizontal.set)
+        enable_treeview_features(tree,columns,labels,initial_sort='kind')
+        entries={}
+        def reload():
+            for item in tree.get_children():tree.delete(item)
+            entries.clear()
+            for index,(kind,identity,name) in enumerate(store.entries()):
+                entries[str(index)]=(kind,identity)
+                tree.insert('','end',iid=str(index),values=(_('Fil') if kind=='file' else _('Textregel'),name))
+        def restore():
+            selection=tree.selection()
+            if not selection:return
+            if not messagebox.askyesno(_('Ignorerade betalningsfiler…'),_('Återaktivera valt undantag och eventuell tillhörande textregel? Skanna sedan betalningsmappen igen.'),parent=window):return
+            try:
+                store.restore(*entries[selection[0]])
+                reload()
+                PaymentRegister(connect,Path(DB_PATH).parent/'payment-register.json').sync()
+                log_activity('payment_import','exclusion_disabled','completed')
+            except Exception as exc:
+                logger.exception('Could not restore ignored payment file')
+                messagebox.showerror(_('Ignorerade betalningsfiler…'),str(exc),parent=window)
+        ttk.Button(footer,text=_('Återaktivera valt undantag'),command=restore).pack(side='left',padx=4)
+        ttk.Button(footer,text=_('Stäng'),command=window.destroy).pack(side='right')
+        reload()
+        self._prepare_modal_toplevel(window)
 
     def company_profiles(self,create_new=False):
         """Manage actual sender companies, not supplier invoice templates."""
@@ -5414,6 +5485,7 @@ class ReminderApp(tk.Tk):
         file_menu.add_command(label=_('Skapa företagsprofil…'),command=lambda:self.company_profiles(create_new=True))
         file_menu.add_command(label=_('Företagsprofiler…'),command=self.company_profiles)
         file_menu.add_command(label=_('Betalningsmallar…'),command=self.payment_templates)
+        file_menu.add_command(label=_('Ignorerade betalningsfiler…'),command=self.payment_ignored_files)
         file_menu.add_command(label=_('Läs betalnings-PDF…'),command=self.read_payment_pdfs)
         file_menu.add_command(label=_('Välj betalningsmapp…'),command=self.configure_payment_folder)
         file_menu.add_command(label=_('Skanna betalningsmapp'),command=lambda:self.read_payment_pdfs(folder=True))

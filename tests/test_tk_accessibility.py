@@ -824,6 +824,117 @@ class RealTkAccessibilityTests(unittest.TestCase):
             self.assertTrue(document.is_closed)
             self.assertIsNone(picker.job)
 
+    def test_payment_preview_left_actions_right_stay_accessible_at_small_sizes(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import Mock
+        from payment_match_ui import PaymentMatchDialog
+        from payment_matching import PaymentMatcher
+        from test_payment_matching import match_factory,add_invoice,bank_row,DIGEST
+        from test_payment_suggestions import payment_doc
+        from i18n import _
+        with tempfile.TemporaryDirectory() as folder:
+            connect=match_factory(Path(folder)/'match.sqlite');add_invoice(connect)
+            source=Path(folder)/'Transaktioner_test.pdf'
+            with payment_doc(reference='6585') as doc:doc.save(source)
+            window=self.track(tk.Toplevel(self.root))
+            dialog=PaymentMatchDialog(window,PaymentMatcher(connect),bank_row(),DIGEST,source,'Example',_,
+                table_features=Mock(),open_path=Mock(),source_unchanged=lambda:True)
+            for width,height in ((1200,800),(940,650)):
+                window.geometry(f'{width}x{height}+5+5');window.lift();window.update()
+                canvas=dialog.region_picker.canvas
+                self.assertLess(dialog.preview_panel.winfo_rootx(),dialog.controls_panel.winfo_rootx())
+                self.assertGreater(canvas.winfo_width(),300)
+                self.assertGreater(canvas.winfo_height(),height*.7)
+                for button in (dialog.confirm_button,dialog.skip_button,dialog.ignore_button):
+                    self.assertTrue(button.winfo_ismapped())
+                    self.assertGreaterEqual(button.winfo_rootx(),dialog.controls_panel.winfo_rootx())
+                    self.assertLessEqual(button.winfo_rooty()+button.winfo_height(),window.winfo_rooty()+height)
+                    hit=window.winfo_containing(button.winfo_rootx()+button.winfo_width()//2,button.winfo_rooty()+button.winfo_height()//2)
+                    self.assertEqual(hit,button)
+                previous=canvas.winfo_height()
+                dialog.surface.canvas.yview_moveto(0);window.update()
+                dialog.surface.form.event_generate('<MouseWheel>',delta=-120);window.update()
+                self.assertGreater(dialog.surface.canvas.yview()[0],0)
+                dialog.surface.canvas.yview_moveto(1);window.update()
+                self.assertEqual(canvas.winfo_height(),previous)
+            window.destroy()
+
+    def test_file_feature_marking_on_other_page_and_undo_preserve_payment_fields(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from payment_match_ui import PaymentMatchDialog
+        from payment_matching import PaymentMatcher
+        from test_payment_matching import match_factory,add_invoice,bank_row,DIGEST
+        from test_payment_suggestions import payment_doc
+        from test_payment_templates import rectangle
+        from i18n import _
+        with tempfile.TemporaryDirectory() as folder:
+            connect=match_factory(Path(folder)/'match.sqlite');add_invoice(connect)
+            source=Path(folder)/'Transaktioner_test.pdf'
+            with payment_doc() as doc:
+                doc.new_page().insert_text((40,60),'Statement document type');doc.save(source)
+            window=self.track(tk.Toplevel(self.root));window.geometry('1100x750')
+            dialog=PaymentMatchDialog(window,PaymentMatcher(connect),bank_row(),DIGEST,source,'Example',_,
+                table_features=Mock(),open_path=Mock(),source_unchanged=lambda:True)
+            window.update();picker=dialog.region_picker
+            before=dialog.draft_row()['values']
+            picker.change_page(1);picker.field.set('file_ignore')
+            page=picker.document[1];rect=rectangle(page,'Statement document type')
+            width,height=page.rect.width*picker.scale,page.rect.height*picker.scale
+            ox,oy=picker.canvas.canvasx(0),picker.canvas.canvasy(0)
+            picker.start_draw(SimpleNamespace(x=rect[0]*width-ox,y=rect[1]*height-oy))
+            picker.end_draw(SimpleNamespace(x=rect[2]*width-ox,y=rect[3]*height-oy))
+            self.assertEqual(len(dialog.row['file_ignore_zones']),1)
+            self.assertTrue(picker.ignore_similar.get())
+            self.assertEqual(dialog.row['reading_zones'],[])
+            self.assertEqual(dialog.draft_row()['values'],before)
+            picker.undo_zone()
+            self.assertEqual(dialog.row['file_ignore_zones'],[])
+            self.assertFalse(picker.ignore_similar.get())
+            self.assertEqual(dialog.draft_row()['values'],before)
+            window.destroy()
+
+    def test_whole_file_ignore_needs_no_invoice_and_text_rule_needs_marking(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import Mock,patch
+        from payment_match_ui import PaymentMatchDialog
+        from payment_matching import PaymentMatcher
+        from test_payment_matching import match_factory,DIGEST
+        from test_payment_suggestions import payment_doc
+        from test_payment_templates import rectangle
+        from i18n import _
+        with tempfile.TemporaryDirectory() as folder:
+            connect=match_factory(Path(folder)/'match.sqlite')
+            source=Path(folder)/'Transaktioner_test.pdf'
+            with payment_doc() as doc:
+                zone=dict(page=0,record=0,field='file_ignore',rect=rectangle(doc[0],'Example payment'))
+                doc.save(source)
+            window=self.track(tk.Toplevel(self.root))
+            row=dict(page=0,record=0,status='review',values=dict(reference='',amount='',date=''))
+            unchanged=Mock(return_value=True)
+            dialog=PaymentMatchDialog(window,PaymentMatcher(connect),row,DIGEST,source,'Example',_,
+                table_features=Mock(),open_path=Mock(),source_unchanged=unchanged)
+            picker=dialog.region_picker
+            picker.ignore_similar.set(True)
+            with patch.object(dialog.messagebox,'showerror') as error,patch.object(dialog.messagebox,'askyesno') as question:
+                dialog.confirm_ignore_file();error.assert_called_once();question.assert_not_called()
+            dialog.region_changed('file_ignore','Example payment',[zone])
+            self.assertEqual(dialog.row['reading_zones'],[])
+            with patch.object(dialog.messagebox,'askyesno',return_value=False):dialog.confirm_ignore_file()
+            self.assertIsNone(dialog.result)
+            unchanged.return_value=False
+            with patch.object(dialog.messagebox,'showerror') as error:
+                dialog.confirm_ignore_file();error.assert_called_once()
+            unchanged.return_value=True
+            with patch.object(dialog.messagebox,'askyesno',return_value=True):dialog.confirm_ignore_file()
+            self.assertTrue(dialog.result['ignored_file'])
+            self.assertEqual(dialog.result['ignore_rule']['selections'][0]['text'],'example payment')
+            with connect() as db:self.assertEqual(db.execute('SELECT count(*) FROM bank_payment_allocations').fetchone()[0],0)
+
     def test_original_bank_pdf_fit_page_zoom_navigation_and_preserved_drafts(self):
         import tempfile
         from pathlib import Path
@@ -955,6 +1066,7 @@ class RealTkAccessibilityTests(unittest.TestCase):
             window.scan_import_folder=Mock()
             window.configure_payment_folder=Mock()
             window.read_payment_pdfs=Mock()
+            window.payment_ignored_files=Mock()
             try:
                 with patch.object(app,'monitor_work_area',return_value=(0,0,1000,740)):
                     app.ReminderApp.build(window)
@@ -970,7 +1082,7 @@ class RealTkAccessibilityTests(unittest.TestCase):
                 for width,height in ((1100,800),(940,700)):
                     window.geometry(f'{width}x{height}+10+10');window.lift();window.update()
                     self.assertGreater(window.tree.winfo_height(),80)
-                    for button in (window.open_company_import_button,window.scan_company_import_button,window.payment_folder_button,window.payment_scan_button):
+                    for button in (window.open_company_import_button,window.scan_company_import_button,window.payment_folder_button,window.payment_scan_button,window.payment_ignored_button):
                         self.assertTrue(button.winfo_ismapped())
                         hit=window.winfo_containing(button.winfo_rootx()+button.winfo_width()//2,
                                                     button.winfo_rooty()+button.winfo_height()//2)

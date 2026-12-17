@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.48
+
+- Tvådelad betalningsmatchning: stor original-PDF till vänster och kontroller till höger. Bekräfta, hoppa över rad, ignorera fil och granska senare ligger fast till höger medan formuläret kan rullas separat. Flyttbar avdelare och bredare skärmanpassad dialog.
+- Ignorera en hel fil med uttrycklig bekräftelse utan att ändra tidigare bokningar. Markera valfria kännetecken i PDF:en för att även ignorera liknande filer: alla markerade texter, positioner, sidformat och sidantal måste stämma. Ingen osäker eller namn-baserad matchning.
+- Företagslokala filundantag och textregler sparas även i `payment-register.json`. Återaktivera via ”Ignorerade betalningsfiler…” i huvudvyn eller Arkiv. Historiken och dubblettskyddet behålls.
+- Kompakt fältväljare, sidbyte, zoom, mushjulsrullning och ångra markering utan att tappa avlästa värden.
+
 ## 0.7.47
 
 - Hela original-PDF:en i betalningsmatchningen med sidbyte, anpassa sida/bredd, zoom och rullning.

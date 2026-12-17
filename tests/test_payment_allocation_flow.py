@@ -45,6 +45,45 @@ class PaymentAllocationFlowTests(unittest.TestCase):
     def paid(self):
         with self.app.connect() as db:return db.execute('SELECT paid FROM invoices').fetchone()[0]
 
+    def test_ignore_whole_file_stops_remaining_records_and_rescans_until_restored(self):
+        from payment_file_rules import FileRuleStore
+        other=copy.deepcopy(self.row);other['record']=1
+        self.read.return_value=[self.row,other]
+        self.dialog.return_value=dict(ignored_file=True,ignore_rule=None)
+        self.scan();self.assertEqual(self.paid(),0)
+        self.assertEqual(self.dialog.call_count,1)
+        self.read.reset_mock();self.scan();self.scan(automatic=True)
+        self.read.assert_not_called();self.assertEqual(self.dialog.call_count,1)
+        FileRuleStore(self.app.connect).restore('file',self.app.file_sha256(self.path))
+        self.dialog.return_value=None
+        self.scan();self.assertEqual(self.dialog.call_count,3)
+        self.assertEqual(self.paid(),0)
+
+    def test_matching_file_rule_ignores_before_extracting_payments(self):
+        from payment_file_rules import FileRuleStore,make_rule
+        from test_payment_suggestions import payment_doc
+        from test_payment_templates import rectangle
+        self.path.unlink()
+        with payment_doc() as doc:
+            rule=make_rule(doc,[dict(page=0,rect=rectangle(doc[0],'Example payment'))])
+            doc.save(self.path)
+        FileRuleStore(self.app.connect).ignore('b'*64,'another.pdf',rule=rule)
+        self.read.reset_mock();self.scan()
+        self.read.assert_not_called();self.dialog.assert_not_called()
+        self.assertEqual(self.paid(),0)
+        self.assertTrue(FileRuleStore(self.app.connect).ignored(self.app.file_sha256(self.path)))
+
+    def test_ignoring_remainder_does_not_undo_an_earlier_confirmed_payment(self):
+        other=copy.deepcopy(self.row);other['record']=1;other['values']['reference']='7000'
+        self.read.return_value=[self.row,other]
+        def review(owner,matcher,path,row,digest):
+            if row['record']==0:return matcher.apply(row,digest,invoice_state(matcher.candidates(row)[0]))
+            return dict(ignored_file=True)
+        self.dialog.side_effect=review
+        self.scan();self.assertEqual(self.paid(),1250)
+        self.scan();self.assertEqual(self.paid(),1250)
+        self.assertEqual(self.dialog.call_count,2)
+
     def test_resume_uses_saved_bank_fields_without_rereading_pdf(self):
         def later(owner,matcher,path,row,digest):
             row['values'].update(payer='Example payer',amount='1250,00',date='2026-11-25')
