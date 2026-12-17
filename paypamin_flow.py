@@ -3410,6 +3410,14 @@ class ReminderApp(tk.Tk):
             history=ReadHistory(connect)
             from payment_matching import PaymentMatcher
             matcher=PaymentMatcher(connect)
+            from payment_register import PaymentRegister
+            register=PaymentRegister(connect,Path(DB_PATH).parent/'payment-register.json')
+            def sync_register():
+                try:register.sync()
+                except Exception:
+                    logger.exception('Payment JSON mirror failed; authoritative database retained')
+                    reports.append(_('JSON-registret kunde inte skrivas. Kopplingar och avlästa värden finns kvar i företagsdatabasen; JSON-filen återskapas vid nästa läsning.'))
+            sync_register()
             def review(path):
                 # Normal uncertainty goes straight to invoice selection. No
                 # template name, zones, zoom or field-marking dialog is needed.
@@ -3419,24 +3427,36 @@ class ReminderApp(tk.Tk):
                 if not ui_is_alive(self):break
                 try:
                     digest=file_sha256(path)
-                    if automatic and history.seen(digest,'allocation-v1:'+store.recognition_key()):continue
-                    rows=import_payment_pdf(path,store,review)
+                    if register.complete(digest):
+                        if not automatic:reports.append(_('{file}: redan hanterad – ingen ny inläsning.',file=Path(path).name))
+                        continue
+                    rows=register.rows(digest)
+                    if rows is None:rows=import_payment_pdf(path,store,review)
                     if rows is None:
                         reports.append(_('{file}: inte bekräftad, kvar för granskning.',file=Path(path).name))
                         continue
                     if digest!=file_sha256(path):
                         raise ValueError(_('Bankunderlaget har ändrats. Läs in filen igen innan du kopplar betalningen.'))
-                    complete=True
+                    register.save_rows(digest,rows)
+                    sync_register()
+                    complete=bool(rows)
                     for row in rows:
                         status=_('Ignorerad – C/IF, annat system') if row['status']=='ignored' else _('Fortnox – avläst, inte betalmarkerad')
-                        if row['status']!='ignored':
+                        if row['status']=='skipped':status=_('Markerad rad överhoppad – ingen faktura ändrad')
+                        if row['status'] not in ('ignored','skipped'):
                             existing=matcher.existing(row,digest)
                             if existing:
                                 status=_('Redan registrerad på faktura {invoice} – ingen dubbelbetalning skapad',invoice=existing['matched_invoice_no'] or str(existing['invoice_id']))
                             else:
                                 if automatic and self.state()=='withdrawn':self.deiconify()
                                 result=ReminderApp.review_payment_match(self,matcher,path,row,digest)
-                                if result:
+                                register.draft(digest,row)
+                                sync_register()
+                                if result and result.get('skipped'):
+                                    status=_('Markerad rad överhoppad – ingen faktura ändrad')
+                                elif result and result.get('already_paid'):
+                                    status=_('Redan betald – underlaget kopplat utan ändrat saldo')
+                                elif result:
                                     status=_('Faktura {invoice}: {status}',invoice=result['invoice_no'],status=_('Betald') if result['fully_paid'] else _('Delbetald – återstående saldo är öppet'))
                                 else:
                                     complete=False
@@ -3445,7 +3465,7 @@ class ReminderApp(tk.Tk):
                     if complete and digest==file_sha256(path):
                         # Only fully confirmed documents become reading evidence.
                         # Learning failure must never obscure a committed payment.
-                        if all(r['status'] in ('fortnox','ignored') for r in rows) and any(r.get('simple_review') for r in rows) and any(r['status']=='fortnox' for r in rows):
+                        if all(r['status'] in ('fortnox','ignored','skipped') for r in rows) and any(r.get('simple_review') for r in rows) and any(r['status'] in ('fortnox','skipped') for r in rows):
                             try:
                                 from payment_suggestions import learn_confirmed_matches
                                 learned=learn_confirmed_matches(store,path,rows)
@@ -3453,6 +3473,8 @@ class ReminderApp(tk.Tk):
                             except Exception:
                                 logger.exception('Payment saved, but invoice-link learning failed')
                                 reports.append(_('Kopplingen sparades, men inlärningen misslyckades. Appen frågar igen.'))
+                        register.finish(digest,rows)
+                        sync_register()
                         history.mark_read(digest,'allocation-v1:'+store.recognition_key())
                     log_activity('payment_import','read','completed',records=len(rows),ignored=sum(r['status']=='ignored' for r in rows))
                 except Exception as exc:
@@ -3490,10 +3512,12 @@ class ReminderApp(tk.Tk):
         window.geometry(f'{width}x{height}{x:+d}{y:+d}')
         self._prepare_modal_toplevel(window)
         self.wait_window(window)
-        if dialog.result:
+        row.update(dialog.approved_row or dialog.draft_row())
+        if dialog.result and dialog.result.get('skipped'):
+            log_activity('payment_import','skipped','completed',page=row['page'],record=row.get('record',0))
+        if dialog.result and not dialog.result.get('skipped'):
             result=dialog.result
-            row.update(dialog.approved_row)
-            log_activity('payment_import','allocated','completed',invoice_id=result['invoice_id'],invoice_no=result['invoice_no'],
+            log_activity('payment_import','linked_existing' if result.get('already_paid') else 'allocated','completed',invoice_id=result['invoice_id'],invoice_no=result['invoice_no'],
                          paid=result['paid'],remaining=result['remaining'],payment_date=row['values']['date'])
             refresh_json_journal(parent=self)
             self.refresh()

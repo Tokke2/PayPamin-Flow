@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Markera med en ruta var appen ska läsa i bankunderlaget samtidigt som du väljer rätt faktura. Fakturanummer, belopp och datum kan markeras direkt i matchningsdialogen, utan mallnamn. Inlärning sker först efter bekräftad betalningskoppling och bara om de markerade värdena stämmer.
+Visa hela bankoriginalet med sidbyte och zoom. Avlästa värden sparas till nästa granskning. Underlag kan kopplas till redan betalda fakturor utan ändrat saldo. Företagslokalt JSON-register sparar hanterade underlag; markerade och bekräftade skip-rader kan läras säkert.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.

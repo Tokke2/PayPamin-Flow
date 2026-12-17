@@ -824,6 +824,103 @@ class RealTkAccessibilityTests(unittest.TestCase):
             self.assertTrue(document.is_closed)
             self.assertIsNone(picker.job)
 
+    def test_original_bank_pdf_fit_page_zoom_navigation_and_preserved_drafts(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import Mock
+        from payment_match_ui import PaymentMatchDialog
+        from payment_matching import PaymentMatcher
+        from test_payment_matching import match_factory,add_invoice,bank_row,DIGEST
+        from test_payment_suggestions import payment_doc
+        from i18n import _,set_language
+        set_language('sv')
+        with tempfile.TemporaryDirectory() as folder:
+            connect=match_factory(Path(folder)/'match.sqlite');add_invoice(connect)
+            source=Path(folder)/'Transaktioner_test.pdf'
+            with payment_doc(reference='6585') as doc:
+                doc.new_page().insert_text((40,60),'Original second page')
+                doc.save(source)
+            window=self.track(tk.Toplevel(self.root));window.geometry('950x760')
+            row=bank_row(payer='Example payer')
+            dialog=PaymentMatchDialog(window,PaymentMatcher(connect),row,DIGEST,source,'Example',_,
+                table_features=Mock(),open_path=Mock(),source_unchanged=lambda:True)
+            window.update();picker=dialog.region_picker;picker.render()
+            self.assertEqual(picker.fit_mode,'page')
+            page=picker.document[0]
+            self.assertLessEqual(page.rect.width*picker.scale,picker.canvas.winfo_width())
+            self.assertLessEqual(page.rect.height*picker.scale,picker.canvas.winfo_height())
+            picker.set_zoom(2)
+            zoomed=picker.scale
+            picker.fit('page');self.assertLess(picker.scale,zoomed)
+            picker.change_page(1);self.assertEqual(picker.page_index,1)
+            self.assertEqual(picker.page_text.get(),_('Sida {page} av {pages}',page=2,pages=2))
+            picker.change_page(100);self.assertEqual(picker.page_index,1)
+            picker.change_page(-100);self.assertEqual(picker.page_index,0)
+            before=dialog.draft_row()['values']
+            for field in ('reference','amount','date'):dialog.region_changed(field,'',[])
+            self.assertEqual(dialog.draft_row()['values'],before)
+            dialog.amount.set('not money')
+            self.assertEqual(dialog.draft_row()['status'],'review')
+            self.assertEqual(dialog.draft_row()['values']['payer'],'Example payer')
+            window.destroy()
+
+    def test_paid_invoice_dialog_explicit_evidence_only_confirmation(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import Mock,patch
+        from payment_match_ui import PaymentMatchDialog
+        from payment_matching import PaymentMatcher
+        from test_payment_matching import match_factory,add_invoice,bank_row,DIGEST
+        from test_payment_suggestions import payment_doc
+        from i18n import _,set_language
+        set_language('sv')
+        with tempfile.TemporaryDirectory() as folder:
+            connect=match_factory(Path(folder)/'match.sqlite');add_invoice(connect,paid=1250)
+            source=Path(folder)/'Transaktioner_test.pdf'
+            with payment_doc(reference='6585') as doc:doc.save(source)
+            with connect() as db:before=db.execute('SELECT * FROM invoices').fetchone()
+            window=self.track(tk.Toplevel(self.root))
+            dialog=PaymentMatchDialog(window,PaymentMatcher(connect),bank_row(),DIGEST,source,'Example',_,
+                table_features=Mock(),open_path=Mock(),source_unchanged=lambda:True)
+            self.assertEqual(dialog.confirm_button.cget('text'),_('Koppla underlag – redan betald'))
+            with patch.object(dialog.messagebox,'askyesno',return_value=True) as question:
+                dialog.confirm()
+            self.assertIn('Betalt belopp ändras inte',question.call_args.args[1])
+            self.assertTrue(dialog.result['already_paid'])
+            with connect() as db:self.assertEqual(db.execute('SELECT * FROM invoices').fetchone(),before)
+
+    def test_skip_requires_marking_and_confirmation_without_booking(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import Mock,patch
+        from payment_match_ui import PaymentMatchDialog
+        from payment_matching import PaymentMatcher
+        from test_payment_matching import match_factory,add_invoice,bank_row,DIGEST
+        from test_payment_suggestions import payment_doc
+        from test_payment_templates import rectangle
+        from i18n import _
+        with tempfile.TemporaryDirectory() as folder:
+            connect=match_factory(Path(folder)/'match.sqlite');add_invoice(connect)
+            source=Path(folder)/'Transaktioner_test.pdf'
+            with payment_doc(reference='6585') as doc:
+                rect=rectangle(doc[0],'1250,00');doc.save(source)
+            window=self.track(tk.Toplevel(self.root))
+            dialog=PaymentMatchDialog(window,PaymentMatcher(connect),bank_row(),DIGEST,source,'Example',_,
+                table_features=Mock(),open_path=Mock(),source_unchanged=lambda:True)
+            with patch.object(dialog.messagebox,'showinfo') as info:
+                dialog.confirm_skip();info.assert_called_once()
+            zone=dict(page=0,record=0,field='skip',rect=rect)
+            dialog.region_changed('skip','1250,00',[zone])
+            self.assertIsNone(dialog.result)
+            with patch.object(dialog.messagebox,'askyesno',return_value=False):dialog.confirm_skip()
+            self.assertIsNone(dialog.result)
+            with patch.object(dialog.messagebox,'askyesno',return_value=True):dialog.confirm_skip()
+            self.assertTrue(dialog.result['skipped'])
+            self.assertEqual(dialog.approved_row['status'],'skipped')
+            with connect() as db:
+                self.assertEqual(db.execute('SELECT paid FROM invoices').fetchone()[0],0)
+                self.assertEqual(db.execute('SELECT count(*) FROM bank_payment_allocations').fetchone()[0],0)
+
     def test_main_layout_reserves_footer_and_real_ledger_scrollbars(self):
         AccessibleStyle(ttk.Style(self.root),tkfont).apply(1.0)
         import ast

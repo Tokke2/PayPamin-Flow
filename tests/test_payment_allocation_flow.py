@@ -45,6 +45,42 @@ class PaymentAllocationFlowTests(unittest.TestCase):
     def paid(self):
         with self.app.connect() as db:return db.execute('SELECT paid FROM invoices').fetchone()[0]
 
+    def test_resume_uses_saved_bank_fields_without_rereading_pdf(self):
+        def later(owner,matcher,path,row,digest):
+            row['values'].update(payer='Example payer',amount='1250,00',date='2026-11-25')
+            row['reading_zones']=[dict(page=0,record=0,field='amount',rect=[.1,.1,.3,.3])]
+            return None
+        self.dialog.side_effect=later
+        self.scan();self.read.reset_mock()
+        self.scan()
+        self.read.assert_not_called()
+        row=self.dialog.call_args.args[3]
+        self.assertEqual(row['values']['payer'],'Example payer')
+        self.assertEqual(row['values']['date'],'2026-11-25')
+        self.assertEqual(len(row['reading_zones']),1)
+        self.assertTrue((Path(self.app.DB_PATH).parent/'payment-register.json').is_file())
+
+    def test_already_paid_link_is_complete_without_rebooking_or_reread(self):
+        with self.app.connect() as db:db.execute('UPDATE invoices SET paid=amount')
+        def approve(owner,matcher,path,row,digest):
+            return matcher.apply(row,digest,invoice_state(matcher.candidates(row)[0]),link_already_paid=True)
+        self.dialog.side_effect=approve
+        self.scan();self.assertEqual(self.paid(),1250)
+        self.read.reset_mock();self.scan()
+        self.read.assert_not_called();self.assertEqual(self.dialog.call_count,1)
+        self.assertEqual(self.paid(),1250)
+
+    def test_confirmed_skip_persists_and_never_allocates(self):
+        def skip(owner,matcher,path,row,digest):
+            row['status']='skipped'
+            row['reading_zones']=[dict(page=0,record=0,field='skip',rect=[.1,.1,.3,.3])]
+            return dict(skipped=True)
+        self.dialog.side_effect=skip
+        self.scan();self.assertEqual(self.paid(),0)
+        self.read.reset_mock();self.scan(automatic=True)
+        self.read.assert_not_called();self.assertEqual(self.dialog.call_count,1)
+        self.assertEqual(self.paid(),0)
+
     def test_recognized_layout_never_pays_without_invoice_confirmation_and_cancel_retries(self):
         self.scan();self.assertEqual(self.paid(),0)
         self.dialog.assert_called_once()

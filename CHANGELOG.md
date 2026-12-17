@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.47
+
+- Hela original-PDF:en i betalningsmatchningen med sidbyte, anpassa sida/bredd, zoom och rullning.
+- Avlästa värden och påbörjad granskning sparas per företag och filinnehåll; inga onödiga omavläsningar vid nästa försök.
+- Uttrycklig underlagskoppling till redan betald faktura utan ändrat saldo eller betalmarkering. Samma atomiska dubblettskydd som vid ny betalning.
+- `payment-register.json` sparas atomiskt intill företagets databas med hanterade underlag, kopplingar och utkast. SQLite behålls som transaktionssäker källa; en misslyckad JSON-skrivning rapporteras och kan återskapas.
+- ”⏭ Markera för att skippa” väljer en rad med ruta. Separat bekräftelse hoppar över raden utan bokning; inlärning kräver verifierad dokumenttäckning. Ändrad skip-text kräver ny granskning.
+
 ## 0.7.46
 
 - Add inline PDF region marking to uncertain invoice/payment matching: choose invoice number, amount or payment date and draw a box in the bank document, in the same dialog as invoice selection. Keep zoom, scrolling and immediate raw-text feedback without template names or the advanced editor.

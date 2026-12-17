@@ -11,6 +11,9 @@ import hashlib
 import json
 import re
 import sqlite3
+import logging
+
+logger=logging.getLogger(__name__)
 
 from i18n import _
 from payment_import import readable_amount, readable_date, reference_kind
@@ -99,10 +102,10 @@ class PaymentMatcher:
                 rows=db.execute('SELECT * FROM invoices WHERE trim(invoice_no)=? ORDER BY id',
                                 (reference,)).fetchall()
             else:
-                rows=db.execute('SELECT * FROM invoices WHERE ignored=0 AND reviewed=1 AND amount>paid ORDER BY invoice_no,id LIMIT 200').fetchall()
+                rows=db.execute('SELECT * FROM invoices WHERE ignored=0 AND reviewed=1 ORDER BY invoice_no,id LIMIT 200').fetchall()
         return [dict(r) for r in rows]
 
-    def apply(self,row,digest,expected,*,allow_different_reference=False):
+    def apply(self,row,digest,expected,*,allow_different_reference=False,link_already_paid=False):
         payment=payment_values(row)
         if not re.fullmatch('[0-9a-f]{64}',digest):
             raise PaymentMatchError(_('Betalningsunderlagets kontrollsumma saknas.'))
@@ -125,13 +128,16 @@ class PaymentMatcher:
                 raise PaymentMatchError(_('Olika valutor kan inte kopplas utan valutahantering.'))
             amount=cents(current['amount']);previous=cents(current['paid'])
             remaining=amount-previous
-            if remaining<=0 or previous<0:
+            already_paid=remaining==0 and previous>0
+            if (remaining<=0 and not (already_paid and link_already_paid)) or previous<0:
                 raise PaymentMatchError(_('Fakturan är redan betald eller har ett ogiltigt saldo.'))
-            if payment['amount']>remaining:
+            if payment['amount']>(amount if already_paid else remaining):
                 raise PaymentMatchError(_('Betalningen överstiger kvarvarande saldo. Överbetalningen måste hanteras separat.'))
-            new_paid=previous+payment['amount']
+            new_paid=previous if already_paid else previous+payment['amount']
             now=datetime.now().isoformat(timespec='seconds')
-            if new_paid==amount:
+            if already_paid:
+                logger.info('Confirmed evidence link to already-paid invoice; balance unchanged')
+            elif new_paid==amount:
                 db.execute("UPDATE invoices SET paid_before_marking=paid,paid_marked_at=?,paid_marked_source='bank',paid=? WHERE id=?",
                            (now,new_paid/100,current['id']))
             else:
@@ -141,4 +147,4 @@ class PaymentMatcher:
                        (payment['key'],digest,row['page'],row.get('record',0),current['id'],
                         payment['reference'],payment['amount'],payment['currency'],payment['date'],previous/100,new_paid/100,now))
         return dict(invoice_id=current['id'],invoice_no=current['invoice_no'],paid=new_paid/100,
-                    remaining=(amount-new_paid)/100,fully_paid=new_paid==amount)
+                    remaining=(amount-new_paid)/100,fully_paid=new_paid==amount,already_paid=already_paid)

@@ -14,6 +14,7 @@ from uuid import uuid4
 from i18n import _
 
 FIELDS = {
+    'skip': '⏭ Markera för att skippa',
     'reference': 'OCR / fakturanummer',
     'amount': 'Inbetalt belopp',
     'date': 'Betalningsdatum',

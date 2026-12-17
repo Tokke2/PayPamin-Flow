@@ -27,3 +27,7 @@ svg/*
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Company-local bank evidence registry (contains private payment details)
+payment-register.json
+.payment-register-*.json

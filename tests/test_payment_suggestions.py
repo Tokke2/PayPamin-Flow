@@ -25,6 +25,35 @@ class PaymentSuggestionTests(unittest.TestCase):
         self.store=TemplateStore(factory(Path(self.temp.name)/'company.sqlite'),seed_defaults=False)
         self.path=Path(self.temp.name)/'Transaktioner_test.pdf'
 
+    def test_unique_labelled_payer_is_preserved_without_user_reentry(self):
+        with payment_doc() as doc:
+            doc[0].insert_text((30,220),'Betalare:')
+            doc[0].insert_text((190,220),'Example payer')
+            self.assertEqual(suggest_document(doc)[0]['values']['payer'],'Example payer')
+
+    def test_confirmed_skip_learns_exact_row_not_arbitrary_changed_content(self):
+        from test_payment_templates import rectangle
+        with payment_doc() as doc:
+            doc.save(self.path)
+            rows=suggest_document(doc)
+            rows[0]['status']='skipped'
+            rows[0]['reading_zones']=[dict(page=0,record=0,field='skip',rect=rectangle(doc[0],'1250,00'))]
+        self.assertTrue(learn_confirmed_matches(self.store,self.path,rows))
+        with fitz.open(self.path) as doc:
+            match=self.store.match(doc)
+            self.assertEqual(match[1][0]['status'],'skipped')
+        with payment_doc(amount='2500,00 SEK') as changed:
+            self.assertIsNone(self.store.match(changed))
+
+    def test_empty_or_wrong_page_skip_cannot_train(self):
+        with payment_doc() as doc:
+            doc.save(self.path);rows=suggest_document(doc)
+        rows[0]['status']='skipped'
+        for zone in (dict(page=0,record=0,field='skip',rect=[.8,.8,.9,.9]),dict(page=1,record=0,field='skip',rect=[.1,.1,.9,.9])):
+            rows[0]['reading_zones']=[zone]
+            self.assertFalse(learn_confirmed_matches(self.store,self.path,rows))
+        self.assertEqual(self.store.list(),[])
+
     def test_ambiguous_reference_is_only_draft_with_bank_amount_and_date(self):
         with payment_doc() as doc:
             rows=suggest_document(doc)

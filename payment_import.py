@@ -56,7 +56,7 @@ def read_document(document, layout):
         values = preview_page(document, layout, page, record)
         if page in layout['ignored_pages']:
             continue
-        status = reference_kind(values.get('reference',''))
+        status = ('skipped' if values.get('skip','').strip() else 'review') if 'skip' in values else reference_kind(values.get('reference',''))
         if status == 'fortnox' and (not readable_amount(values.get('amount','')) or not readable_date(values.get('date',''))):
             status = 'review'
         rows.append({'page':page,'record':record,'values':values,'status':status})
@@ -83,11 +83,14 @@ def document_signature(document, layout):
             data.append([index,'ignored']); continue
         areas = [fitz.Rect(z['rect'][0]*page.rect.width,z['rect'][1]*page.rect.height,
                            z['rect'][2]*page.rect.width,z['rect'][3]*page.rect.height)
-                 for z in layout['zones'] if z['page'] == index]
+                 for z in layout['zones'] if z['page'] == index and z['field']!='skip']
+        skipped = [fitz.Rect(z['rect'][0]*page.rect.width,z['rect'][1]*page.rect.height,
+                             z['rect'][2]*page.rect.width,z['rect'][3]*page.rect.height)
+                   for z in layout['zones'] if z['page']==index and z['field']=='skip']
         words = []
         for word in page.get_text('words', sort=True):
             rect = fitz.Rect(word[:4])*page.rotation_matrix
-            if any(rect.intersects(area) for area in areas):
+            if any(rect.intersects(area) for area in areas) and not any(rect.intersects(area) for area in skipped):
                 continue
             words.append([word[4],*[round(v,2) for v in rect]])
         # An active page needs stable text outside the marked values.

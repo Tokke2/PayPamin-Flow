@@ -29,13 +29,16 @@ class PaymentMatchDialog:
         footer=ttk.Frame(window,padding=10);footer.pack(side='bottom',fill='x')
         self.confirm_button=ttk.Button(footer,text=translate('Koppla och registrera betalning'),command=self.confirm,style='Accent.TButton')
         later=ttk.Button(footer,text=translate('Granska senare'),command=window.destroy)
-        ResponsiveActions(footer,(self.confirm_button,later),ttk.Frame,gap=8,row_gap=6)
+        skip_button=ttk.Button(footer,text=translate('Bekräfta markerad rad – hoppa över'),command=self.confirm_skip)
+        ResponsiveActions(footer,(self.confirm_button,skip_button,later),ttk.Frame,gap=8,row_gap=6)
         surface=ScrollableForm(window,tk,ttk,padding=12);body=surface.form
         self.surface=surface
         header=ttk.Label(body,text=translate('Aktivt företag: {name}',name=company),style='Heading.TLabel',wraplength=650)
         header.pack(fill='x',pady=6)
         self.bank_label=ttk.Label(body,text=translate('Välj fakturan som betalningen gäller. Kontrollera belopp och datum – appen lär av din bekräftade koppling.\nUnderlag: {file} · sida {page} · Avläst referens: {reference}',file=self.source.name,page=row['page']+1,reference=self.bank_reference or '—'),wraplength=650,justify='left')
         self.bank_label.pack(fill='x',pady=6)
+        payer=str(row.get('values',{}).get('payer','')).strip()
+        if payer:ttk.Label(body,text=translate('Avläst kund / betalare: {payer}',payer=payer),wraplength=650).pack(fill='x')
         regions_host=ttk.Frame(body);regions_host.pack(fill='x',pady=4)
         self.regions_host=regions_host
         self.region_picker=None
@@ -68,12 +71,12 @@ class PaymentMatchDialog:
         label=ttk.Label(body,textvariable=self.details,wraplength=650,justify='left');label.pack(fill='x',pady=10)
         label.bind('<Configure>',lambda e:label.configure(wraplength=max(180,e.width)))
         actions=ttk.Frame(body);actions.pack(fill='x',pady=8)
-        buttons=(ttk.Button(actions,text=translate('Visa bankunderlag'),command=lambda:self.open_document(self.source)),
+        buttons=(ttk.Button(actions,text=translate('Visa bankunderlag'),command=self.toggle_regions),
                  ttk.Button(actions,text=translate('Visa originalfaktura'),command=self.open_invoice))
         ResponsiveActions(actions,buttons,ttk.Frame,gap=8,row_gap=6)
         for variable in (self.amount,self.day,self.currency):variable.trace_add('write',lambda *args:self.select())
         self.reload()
-        if row.get('simple_review') or row.get('status')=='review':self.toggle_regions()
+        self.toggle_regions()
 
     def toggle_regions(self):
         if self.region_picker is None:
@@ -85,17 +88,41 @@ class PaymentMatchDialog:
         else:
             picker.frame.pack(fill='both',expand=True,pady=4)
             picker.show()
+            if self.row.get('reading_zones'):
+                picker.zones=deepcopy(self.row['reading_zones'])
 
     def region_changed(self,field,value,zones):
         self.row['reading_zones']=deepcopy(zones)
         self.row['simple_review']=True
-        if field=='reference':
+        if field=='reference' and value.strip():
             self.bank_reference=value
             self.row['values']['reference']=value
             self.bank_label.configure(text=self._('Välj fakturan som betalningen gäller. Kontrollera belopp och datum – appen lär av din bekräftade koppling.\nUnderlag: {file} · sida {page} · Avläst referens: {reference}',file=self.source.name,page=self.row['page']+1,reference=value or '—'))
             self.reload()
-        elif field=='amount':self.amount.set(value)
-        elif field=='date':self.day.set(value)
+        elif field=='amount' and value.strip():self.amount.set(value)
+        elif field=='date' and value.strip():self.day.set(value)
+
+    def draft_row(self):
+        row=deepcopy(self.row)
+        row['values'].update(reference=self.bank_reference,amount=self.amount.get().strip(),date=self.day.get().strip(),currency=self.currency.get().strip())
+        try:payment_values(row)
+        except PaymentMatchError:row['status']='review'
+        return row
+
+    def confirm_skip(self):
+        zones=self.row.get('reading_zones',[])
+        if not any(z['field']=='skip' for z in zones):
+            self.messagebox.showinfo(self._('Betalningsmatchning'),self._('Markera först raden som ska hoppas över med en ruta.'),parent=self.window);return
+        if not self.messagebox.askyesno(self._('Betalningsmatchning'),self._('Hoppa över den markerade betalningsraden och lär appen detta? Ingen faktura ändras.'),parent=self.window):return
+        try:
+            if not self.source_unchanged():
+                raise ValueError(self._('Bankunderlaget har ändrats. Läs in filen igen innan du kopplar betalningen.'))
+        except Exception as exc:
+            logger.exception('Could not confirm skipped payment row')
+            self.messagebox.showerror(self._('Betalningsmatchning'),str(exc),parent=self.window);return
+        self.approved_row=self.draft_row();self.approved_row['status']='skipped'
+        self.result=dict(skipped=True,fully_paid=False,invoice_no='',invoice_id=None,paid=0,remaining=0)
+        self.window.destroy()
 
     def prepared_row(self):
         row=deepcopy(self.row)
@@ -124,6 +151,7 @@ class PaymentMatchDialog:
         invoice=self.invoices.get(selection[0]) if selection else None
         self.expected=invoice_state(invoice) if invoice else None
         self.confirm_button.state(['disabled'] if invoice is None else ['!disabled'])
+        self.confirm_button.configure(text=self._('Koppla underlag – redan betald') if invoice and invoice['paid']==invoice['amount'] else self._('Koppla och registrera betalning'))
         if invoice is None:
             self.details.set(self._('Ingen entydig faktura vald. Välj i listan eller sök efter rätt faktura. Belopp ensamt väljer aldrig en faktura.'))
             return
@@ -133,9 +161,10 @@ class PaymentMatchDialog:
         except PaymentMatchError:
             self.details.set(self._('Välj rätt faktura och fyll i giltigt inbetalt belopp och betalningsdatum från bankunderlaget.'))
             return
-        after=balance-payment['amount']
+        after=max(0,balance-payment['amount'])
         reason=self._('Fakturanumret stämmer med bankunderlaget.') if str(invoice['invoice_no']).strip()==self.bank_reference else self._('Vald faktura har ett annat nummer än bankunderlaget – kontroll krävs.')
         if reference_kind(self.bank_reference)=='review':reason=self._('Referensen är oklar – du väljer vilken faktura betalningen gäller.')
+        if balance==0:reason=self._('Redan betald – kopplingen sparas utan att öka betalt belopp.')
         self.details.set(reason+'\n'+self._('Vald faktura: {invoice} · {customer}\nKvar före betalning: {before} {currency} · Kvar efter: {after} {currency}\nFull täckning avslutar fakturan som betald. Delbetalning lämnar återstående saldo öppet. Överbetalning eller annan valuta blockeras.',invoice=invoice['invoice_no'],customer=invoice['customer'],before=f'{balance/100:.2f}',after=f'{after/100:.2f}',currency=invoice['currency']))
 
     def open_document(self,path):
@@ -160,12 +189,14 @@ class PaymentMatchDialog:
             return
         mismatch=reference_kind(self.bank_reference)=='fortnox' and str(self.expected['invoice_no']).strip()!=self.bank_reference
         text=self._('Registrera {amount} {currency} den {date} på faktura {invoice} för {customer}? Detta ändrar fakturans betalda belopp.',amount=f"{self.payment['amount']/100:.2f}",currency=self.payment['currency'],date=self.payment['date'],invoice=self.expected['invoice_no'],customer=self.expected['customer'])
+        already_paid=cents(self.expected['amount'])==cents(self.expected['paid']) and cents(self.expected['paid'])>0
+        if already_paid:text=self._('Koppla underlaget till redan betald faktura {invoice}? Betalt belopp ändras inte.',invoice=self.expected['invoice_no'])
         if mismatch:text+='\n\n'+self._('VARNING: Avläst fakturanummer avviker från vald faktura. Bekräfta bara om du har kontrollerat båda underlagen.')
         if not self.messagebox.askyesno(self._('Koppla och registrera betalning'),text,parent=self.window):return
         try:
             if not self.source_unchanged():
                 raise ValueError(self._('Bankunderlaget har ändrats. Läs in filen igen innan du kopplar betalningen.'))
-            self.result=self.matcher.apply(approved,self.digest,self.expected,allow_different_reference=mismatch)
+            self.result=self.matcher.apply(approved,self.digest,self.expected,allow_different_reference=mismatch,link_already_paid=already_paid)
             approved['manual_invoice_override']=str(self.expected['invoice_no']).strip()!=approved['values']['reference']
             self.approved_row=approved
         except Exception as exc:

@@ -14,6 +14,19 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Koppla underlag – redan betald": "Link evidence – already paid",
+    "Redan betald – underlaget kopplat utan ändrat saldo": "Already paid – document linked without changing the balance",
+    "Markerad rad överhoppad – ingen faktura ändrad": "Marked row skipped – no invoice changed",
+    "{file}: redan hanterad – ingen ny inläsning.": "{file}: already handled – not read again.",
+    "JSON-registret kunde inte skrivas. Kopplingar och avlästa värden finns kvar i företagsdatabasen; JSON-filen återskapas vid nästa läsning.": "The JSON registry could not be written. Links and read values remain in the company database; the JSON file will be rebuilt on the next scan.",
+    "Markera på betalningens sida. Övriga sidor kan förhandsgranskas.": "Mark on the payment page. Other pages can be previewed.",
+    "Koppla underlaget till redan betald faktura {invoice}? Betalt belopp ändras inte.": "Link the document to already-paid invoice {invoice}? The paid amount will not change.",
+    "Redan betald – kopplingen sparas utan att öka betalt belopp.": "Already paid – the link is saved without increasing the paid amount.",
+    "Avläst kund / betalare: {payer}": "Read customer / payer: {payer}",
+    "Hoppa över den markerade betalningsraden och lär appen detta? Ingen faktura ändras.": "Skip the marked payment row and teach the app? No invoice will be changed.",
+    "Markera först raden som ska hoppas över med en ruta.": "First draw a box around the row to skip.",
+    "Bekräfta markerad rad – hoppa över": "Confirm marked row – skip",
+    "⏭ Markera för att skippa": "⏭ Mark rows to skip",
     "Anpassa bredd": "Fit width",
     "Markera var appen ska läsa": "Mark where the app should read",
     "Välj fält och dra en ruta runt värdet i bankunderlaget. Rutorna lärs först när fakturakopplingen bekräftas.": "Select a field and draw a box around the value in the bank document. Regions are learned only after the invoice link is approved.",

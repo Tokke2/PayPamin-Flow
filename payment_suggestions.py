@@ -12,6 +12,7 @@ from payment_import import readable_amount, readable_date, reference_kind, confi
 from payment_templates import validate_layout
 
 LABELS={
+    'payer':(('betalare',),('avsändare',),('kund',),('payer',)),
     'amount':(('belopp',),('inbetalt','belopp'),('amount',)),
     'date':(('datum',),('betalningsdatum',),('bokföringsdatum',),('date',)),
     'reference':(('referens',),('betalningsreferens',),('meddelande',),('reference',)),
@@ -82,7 +83,7 @@ def suggest_document(document):
             if status=='fortnox' and (not readable_amount(raw_amount) or not readable_date(day)):
                 status='review'
             rows.append(dict(page=index,record=record,status=status,
-                values=dict(reference=reference,amount=raw_amount,date=day),simple_review=True))
+                values=dict(reference=reference,amount=raw_amount,date=day,**({'payer':_text(fields['payer'][0])} if len(fields['payer'])==1 else {})),simple_review=True))
     return rows
 
 
@@ -120,6 +121,11 @@ def learn_confirmed_matches(store,path,rows):
         zones=[]
         for row in rows:
             if row.get('manual_invoice_override'):return False
+            if row.get('status')=='skipped':
+                marked=validate_layout(dict(format=1,zones=row.get('reading_zones',[]),ignored_pages=[]))['zones']
+                skips=[z for z in marked if z['field']=='skip' and z['page']==row['page'] and z.get('record',0)==row.get('record',0)]
+                if not skips:return False
+                zones.extend(skips);continue
             page=document[row['page']]
             records=_record_fields(page)
             if row.get('record',0)>=len(records):return False
@@ -156,7 +162,8 @@ def learn_confirmed_matches(store,path,rows):
         if not ready_to_reuse(extracted) or document_signature(document,layout) is None:return False
         # Prove the layout reads the approved references/dates and monetary values.
         for actual,approved in zip(extracted,sorted(rows,key=lambda r:(r['page'],r.get('record',0)))):
-            if actual['values']['reference']!=approved['values']['reference'] or actual['values']['date']!=approved['values']['date']:
+            if actual['status']=='skipped' and approved['status']=='skipped':continue
+            if actual['values'].get('reference')!=approved['values'].get('reference') or actual['values']['date']!=approved['values']['date']:
                 return False
             if actual['status']!=approved['status']:return False
             if actual['status']=='fortnox' and (payment_values(actual)['amount']!=payment_values(approved)['amount'] or payment_values(actual)['currency']!=payment_values(approved)['currency']):return False

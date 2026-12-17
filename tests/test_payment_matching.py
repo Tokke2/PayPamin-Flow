@@ -53,6 +53,30 @@ class PaymentMatchingTests(unittest.TestCase):
     def apply(self,row=None,identity=None,**kwargs):
         return self.matcher.apply(row or self.row,DIGEST,invoice_state(self.invoice(identity)),**kwargs)
 
+    def test_paid_invoice_requires_explicit_evidence_link_without_any_invoice_update(self):
+        with self.connect() as db:db.execute('UPDATE invoices SET paid=amount')
+        before=self.invoice()
+        with self.assertRaises(PaymentMatchError):self.apply()
+        result=self.apply(link_already_paid=True)
+        self.assertTrue(result['already_paid'])
+        self.assertTrue(result['fully_paid'])
+        self.assertEqual(self.invoice(),before)
+        with self.connect() as db:
+            link=db.execute('SELECT previous_paid,new_paid FROM bank_payment_allocations').fetchone()
+        self.assertEqual(link,(1250,1250))
+        with self.assertRaises(PaymentMatchError):self.apply(link_already_paid=True)
+        self.assertEqual(self.invoice(),before)
+
+    def test_evidence_link_retains_currency_review_stale_and_overpayment_guards(self):
+        with self.connect() as db:db.execute('UPDATE invoices SET paid=amount')
+        for row in (bank_row(currency='EUR'),bank_row(amount='1251,00')):
+            with self.assertRaises(PaymentMatchError):self.apply(row,link_already_paid=True)
+        expected=invoice_state(self.invoice())
+        with self.connect() as db:db.execute('UPDATE invoices SET reviewed=0')
+        with self.assertRaises(PaymentMatchError):self.matcher.apply(self.row,DIGEST,expected,link_already_paid=True)
+        with self.assertRaises(PaymentMatchError):self.apply(link_already_paid=True)
+        self.assertIsNone(self.matcher.existing(self.row,DIGEST))
+
     def test_exact_candidate_is_only_proposed_and_confirmation_sets_paid(self):
         before=self.invoice()
         self.assertEqual(self.matcher.candidates(self.row)[0]['id'],self.identity)
