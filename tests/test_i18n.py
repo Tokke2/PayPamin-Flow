@@ -12,6 +12,11 @@ ROOT = Path(__file__).resolve().parents[1]
 TRANSLATED_MODULES = [
     ROOT / "paypamin_flow.py",
     ROOT / "app_backup.py",
+    ROOT / "payment_match_ui.py",
+    ROOT / "payment_regions.py",
+    ROOT / "payment_file_rules.py",
+    ROOT / "payment_matching.py",
+    ROOT / "payment_suggestions.py",
     ROOT / "company_profiles.py",
     ROOT / "autostart.py",
     ROOT / "invoice_parser.py",
@@ -21,6 +26,12 @@ TRANSLATED_MODULES = [
     ROOT / "update_checker.py",
     ROOT / "update_installer.py",
 ]
+
+
+def is_translation_call(node):
+    return isinstance(node, ast.Call) and (
+        (isinstance(node.func, ast.Name) and node.func.id in ('_', 'translate'))
+        or (isinstance(node.func, ast.Attribute) and node.func.attr == '_'))
 
 
 def format_fields(text):
@@ -77,7 +88,7 @@ class TranslationTests(unittest.TestCase):
         for path in TRANSLATED_MODULES:
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
             for node in ast.walk(tree):
-                if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name) or node.func.id != "_":
+                if not is_translation_call(node):
                     continue
                 if node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
                     key = node.args[0].value
@@ -90,7 +101,7 @@ class TranslationTests(unittest.TestCase):
         for path in TRANSLATED_MODULES:
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
             for node in ast.walk(tree):
-                if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name) or node.func.id != "_":
+                if not is_translation_call(node):
                     continue
                 if node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
                     expected = format_fields(node.args[0].value)

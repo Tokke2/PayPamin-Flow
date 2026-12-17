@@ -33,7 +33,7 @@ _ENGLISH = {
     "Varje ruta måste innehålla minst två ord och åtta tecken. Välj tydliga kännetecken, inte bara ett belopp.": "Each region must contain at least two words and eight characters. Select clear features, not just an amount.",
     "Markera en till åtta textrutor som kännetecknar filer att ignorera.": "Mark one to eight text regions identifying files to ignore.",
     "Öppna PDF-filen innan du skapar en ignoreringsregel.": "Open the PDF before creating an exclusion rule.",
-    "Ignorera även andra filer med samma sidantal, sidformat och ALLA markerade texter på samma plats:\n{text}\nDet kan dölja betalningar. Välj dokumenttypens kännetecken, inte bara bankens namn.": "Also ignore other files with the same page count, page geometry and ALL selected texts at the same locations:\n{text}\nThis may hide payments. Select document-type features, not just the bank name.",
+    "Ignorera även andra filer med samma sidantal, sidformat och ALLA markerade texter på samma plats:\n{features}\nDet kan dölja betalningar. Välj dokumenttypens kännetecken, inte bara bankens namn.": "Also ignore other files with the same page count, page geometry and ALL selected texts at the same locations:\n{features}\nThis may hide payments. Select document-type features, not just the bank name.",
     "3. Välj faktura": "3. Select invoice",
     "2. Kontrollera avlästa värden": "2. Check read values",
     "1. Visa och markera i PDF": "1. View and mark in PDF",

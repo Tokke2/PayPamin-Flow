@@ -3291,8 +3291,7 @@ class ReminderApp(tk.Tk):
         self.scan_company_import_button=ttk.Button(actions,text=_('Skanna importmapp'),command=self.scan_import_folder,style='Accent.TButton')
         self.payment_folder_button=ttk.Button(actions,text=_('Välj betalningsmapp…'),command=self.configure_payment_folder)
         self.payment_scan_button=ttk.Button(actions,text=_('Skanna betalningsmapp'),command=lambda:self.read_payment_pdfs(folder=True))
-        self.payment_ignored_button=ttk.Button(actions,text=_('Ignorerade betalningsfiler…'),command=self.payment_ignored_files)
-        self._company_folder_actions=ResponsiveActions(actions,(self.open_company_import_button,self.scan_company_import_button,self.payment_folder_button,self.payment_scan_button,self.payment_ignored_button),ttk.Frame,gap=space.gap,row_gap=space.row)
+        self._company_folder_actions=ResponsiveActions(actions,(self.open_company_import_button,self.scan_company_import_button,self.payment_folder_button,self.payment_scan_button),ttk.Frame,gap=space.gap,row_gap=space.row)
         ReminderApp._refresh_company_selector(self)
 
     def _company_handoff_waiting(self):

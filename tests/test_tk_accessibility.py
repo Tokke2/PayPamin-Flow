@@ -1082,7 +1082,7 @@ class RealTkAccessibilityTests(unittest.TestCase):
                 for width,height in ((1100,800),(940,700)):
                     window.geometry(f'{width}x{height}+10+10');window.lift();window.update()
                     self.assertGreater(window.tree.winfo_height(),80)
-                    for button in (window.open_company_import_button,window.scan_company_import_button,window.payment_folder_button,window.payment_scan_button,window.payment_ignored_button):
+                    for button in (window.open_company_import_button,window.scan_company_import_button,window.payment_folder_button,window.payment_scan_button):
                         self.assertTrue(button.winfo_ismapped())
                         hit=window.winfo_containing(button.winfo_rootx()+button.winfo_width()//2,
                                                     button.winfo_rooty()+button.winfo_height()//2)

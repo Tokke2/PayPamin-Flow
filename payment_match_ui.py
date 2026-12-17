@@ -148,7 +148,7 @@ class PaymentMatchDialog:
             self.messagebox.showerror(self._('Ignorera hela filen…'),str(exc),parent=self.window);return
         text=self._('Ignorera hela filen {file}? Inga fler betalningar i filen granskas. Tidigare bokningar ändras inte.',file=self.source.name)
         if rule:
-            text+='\n\n'+self._('Ignorera även andra filer med samma sidantal, sidformat och ALLA markerade texter på samma plats:\n{text}\nDet kan dölja betalningar. Välj dokumenttypens kännetecken, inte bara bankens namn.',text='\n'.join(z['text'] for z in rule['selections']))
+            text+='\n\n'+self._('Ignorera även andra filer med samma sidantal, sidformat och ALLA markerade texter på samma plats:\n{features}\nDet kan dölja betalningar. Välj dokumenttypens kännetecken, inte bara bankens namn.',features='\n'.join(z['text'] for z in rule['selections']))
         if not self.messagebox.askyesno(self._('Ignorera hela filen…'),text,parent=self.window):return
         # Recheck after the confirmation; the document could have changed while
         # the user was reading the question.
