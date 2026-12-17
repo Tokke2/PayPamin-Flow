@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.49
+
+- Kryssrutan ”Muszoom” i betalningarnas PDF-förhandsvisning: högerklick zoomar in, vänsterklick ut och mushjul zoomar endast när rutan är ikryssad. Av som standard så markeringar inte skapas eller ändras av zoomning.
+- Utan Muszoom används vänster musknapp för rektangelmarkering och mushjulet rullar utan att zooma. Även Ctrl+mushjul spärras från zoomning när rutan är av. Vanliga zoomknappar fungerar oberoende av musläget.
+- Muszoom behåller punkten under pekaren och befintliga rutors PDF-koordinater. Byte av läge avbryter en påbörjad, obekräftad ruta utan att ändra sparade markeringar eller betalningar.
+
 ## 0.7.48
 
 - Tvådelad betalningsmatchning: stor original-PDF till vänster och kontroller till höger. Bekräfta, hoppa över rad, ignorera fil och granska senare ligger fast till höger medan formuläret kan rullas separat. Flyttbar avdelare och bredare skärmanpassad dialog.

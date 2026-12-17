@@ -935,6 +935,52 @@ class RealTkAccessibilityTests(unittest.TestCase):
             self.assertEqual(dialog.result['ignore_rule']['selections'][0]['text'],'example payment')
             with connect() as db:self.assertEqual(db.execute('SELECT count(*) FROM bank_payment_allocations').fetchone()[0],0)
 
+    def test_payment_mouse_zoom_opt_in_real_clicks_and_wheel_never_mark_regions(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import Mock
+        from payment_match_ui import PaymentMatchDialog
+        from payment_matching import PaymentMatcher
+        from test_payment_matching import match_factory,add_invoice,bank_row,DIGEST
+        from test_payment_suggestions import payment_doc
+        from i18n import _
+        with tempfile.TemporaryDirectory() as folder:
+            connect=match_factory(Path(folder)/'match.sqlite');add_invoice(connect)
+            source=Path(folder)/'Transaktioner_test.pdf'
+            with payment_doc(reference='6585') as doc:doc.save(source)
+            window=self.track(tk.Toplevel(self.root));window.geometry('1100x750')
+            dialog=PaymentMatchDialog(window,PaymentMatcher(connect),bank_row(),DIGEST,source,'Example',_,
+                table_features=Mock(),open_path=Mock(),source_unchanged=lambda:True)
+            window.update();picker=dialog.region_picker;picker.render()
+            canvas=picker.canvas
+            self.assertFalse(picker.mouse_zoom.get())
+            before=dialog.draft_row()['values']
+            canvas.event_generate('<MouseWheel>',delta=120,x=100,y=100)
+            canvas.event_generate('<ButtonPress-3>',x=100,y=100)
+            self.assertEqual(picker.zoom,1)
+            picker.mouse_zoom_button.invoke()
+            self.assertTrue(picker.mouse_zoom.get())
+            canvas.event_generate('<ButtonPress-3>',x=100,y=100)
+            self.assertEqual(picker.zoom,1.25)
+            canvas.event_generate('<ButtonPress-1>',x=100,y=100)
+            canvas.event_generate('<B1-Motion>',x=160,y=160)
+            canvas.event_generate('<ButtonRelease-1>',x=160,y=160)
+            self.assertEqual(picker.zoom,1)
+            canvas.event_generate('<MouseWheel>',delta=120,x=100,y=100)
+            self.assertEqual(picker.zoom,1.25)
+            canvas.event_generate('<MouseWheel>',delta=-120,x=100,y=100)
+            self.assertEqual(picker.zoom,1)
+            self.assertEqual(picker.zones,[])
+            self.assertEqual(dialog.draft_row()['values'],before)
+            picker.mouse_zoom_button.invoke()
+            canvas.event_generate('<ButtonPress-1>',x=100,y=100)
+            self.assertIsNotNone(picker.start)
+            picker.mouse_zoom_button.invoke()
+            self.assertIsNone(picker.start);self.assertIsNone(picker.draft)
+            self.assertEqual(picker.zones,[])
+            with connect() as db:self.assertEqual(db.execute('SELECT paid FROM invoices').fetchone()[0],0)
+            window.destroy()
+
     def test_original_bank_pdf_fit_page_zoom_navigation_and_preserved_drafts(self):
         import tempfile
         from pathlib import Path

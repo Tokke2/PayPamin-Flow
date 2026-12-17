@@ -14,6 +14,9 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Muszoom (höger in, vänster ut, mushjul)": "Mouse zoom (right in, left out, wheel)",
+    "Muszoom på: högerklick in, vänsterklick ut, mushjul zoomar. Avmarkera för att rita rutor.": "Mouse zoom on: right click in, left click out, wheel zooms. Uncheck to draw regions.",
+    "Muszoom av: dra med vänster musknapp för att markera. Mushjulet rullar utan att zooma.": "Mouse zoom off: drag with the left button to select regions. The wheel scrolls without zooming.",
     "{file}: hela filen ignorerad. Tidigare bokningar är oförändrade.": "{file}: entire file ignored. Previous bookings are unchanged.",
     "Textregel": "Text rule",
     "Fil": "File",

@@ -32,6 +32,9 @@ class PaymentRegionPicker:
         controls=[]
         for label,command in (('−',lambda:self.set_zoom(self.zoom-.25)),('+',lambda:self.set_zoom(self.zoom+.25)),('Anpassa sida',lambda:self.fit('page')),('Anpassa bredd',lambda:self.fit('width'))):
             controls.append(ttk.Button(zoom_bar,text=translate(label),command=command,width=12 if len(label)>2 else 3))
+        self.mouse_zoom=tk.BooleanVar(master=parent,value=False)
+        self.mouse_zoom_button=ttk.Checkbutton(host,text=translate('Muszoom (höger in, vänster ut, mushjul)'),variable=self.mouse_zoom,command=self.mouse_mode_changed)
+        self.mouse_zoom_button.pack(fill='x',pady=3)
         self.zoom_text=tk.StringVar(master=parent,value='100 %')
         controls.append(ttk.Label(zoom_bar,textvariable=self.zoom_text))
         self.actions=ResponsiveActions(zoom_bar,controls,ttk.Frame,gap=4,row_gap=4)
@@ -48,7 +51,7 @@ class PaymentRegionPicker:
         status.pack(fill='x',pady=4)
         status.bind('<Configure>',lambda e:status.configure(wraplength=max(100,e.width)))
         viewport=ttk.Frame(self.frame);viewport.pack(fill='both',expand=True)
-        self.canvas=tk.Canvas(viewport,width=500,height=420,background='#eeeeee',highlightthickness=1,takefocus=1)
+        self.canvas=tk.Canvas(viewport,width=500,height=420,background='#eeeeee',highlightthickness=1,takefocus=1,cursor='crosshair')
         self.canvas.grid(row=0,column=0,sticky='nsew');viewport.columnconfigure(0,weight=1);viewport.rowconfigure(0,weight=1)
         vertical=ttk.Scrollbar(viewport,orient='vertical',command=self.canvas.yview);vertical.grid(row=0,column=1,sticky='ns')
         horizontal=ttk.Scrollbar(viewport,orient='horizontal',command=self.canvas.xview);horizontal.grid(row=1,column=0,sticky='ew')
@@ -57,6 +60,10 @@ class PaymentRegionPicker:
         self.canvas.bind('<ButtonPress-1>',self.start_draw)
         self.canvas.bind('<B1-Motion>',self.move_draw)
         self.canvas.bind('<ButtonRelease-1>',self.end_draw)
+        self.canvas.bind('<ButtonPress-3>',self.right_click)
+        # Aqua maps the secondary mouse button to Button-2 on some Tk builds.
+        import sys
+        if sys.platform=='darwin':self.canvas.bind('<ButtonPress-2>',self.right_click)
         self.canvas.bind('<Control-MouseWheel>',self.wheel)
         self.canvas.bind('<Control-Button-4>',self.wheel);self.canvas.bind('<Control-Button-5>',self.wheel)
         for sequence in ('<MouseWheel>','<Button-4>','<Button-5>'):
@@ -97,17 +104,49 @@ class PaymentRegionPicker:
         self.on_change(removed['field'],'',list(self.zones))
 
     def scroll(self,event):
-        direction=1 if getattr(event,'num',None)==4 or getattr(event,'delta',0)>0 else -1
-        self.canvas.yview_scroll(-direction*3,'units')
+        if self.mouse_zoom.get():return self.wheel(event)
+        direction=self.wheel_direction(event)
+        if direction:self.canvas.yview_scroll(-direction*3,'units')
         return 'break'
 
     def set_zoom(self,value):
         self.zoom=max(.5,min(6,value));self.zoom_text.set(f'{round(self.zoom*100)} %');self.render()
 
-    def wheel(self,event):
-        direction=1 if getattr(event,'num',None)==4 or getattr(event,'delta',0)>0 else -1
-        self.set_zoom(self.zoom+direction*.25)
+    def mouse_mode_changed(self):
+        # A half-drawn rectangle must never become evidence after a mode switch.
+        self.start=None
+        if self.draft is not None:self.canvas.delete(self.draft);self.draft=None
+        self.canvas.configure(cursor='hand2' if self.mouse_zoom.get() else 'crosshair')
+        self.status.set(self._('Muszoom på: högerklick in, vänsterklick ut, mushjul zoomar. Avmarkera för att rita rutor.') if self.mouse_zoom.get() else self._('Muszoom av: dra med vänster musknapp för att markera. Mushjulet rullar utan att zooma.'))
+
+    @staticmethod
+    def wheel_direction(event):
+        number=getattr(event,'num',None);delta=getattr(event,'delta',0) or 0
+        if number==4 or delta>0:return 1
+        if number==5 or delta<0:return -1
+        return 0
+
+    def zoom_at(self,event,step):
+        if not self.mouse_zoom.get() or self.document is None:return 'break'
+        target=max(.5,min(6,self.zoom+step))
+        if target==self.zoom:return 'break'
+        # Keep the PDF point under the mouse in place while zooming. The canvas
+        # clamps the view at page edges; rectangles stay in PDF coordinates.
+        x,y=getattr(event,'x',0),getattr(event,'y',0)
+        px,py=self.canvas.canvasx(x)/self.scale,self.canvas.canvasy(y)/self.scale
+        self.set_zoom(target)
+        if self.photo is not None:
+            self.canvas.xview_moveto((px*self.scale-x)/self.photo.width())
+            self.canvas.yview_moveto((py*self.scale-y)/self.photo.height())
         return 'break'
+
+    def right_click(self,event):
+        return self.zoom_at(event,.25)
+
+    def wheel(self,event):
+        if not self.mouse_zoom.get():return 'break'
+        direction=self.wheel_direction(event)
+        return self.zoom_at(event,direction*.25) if direction else 'break'
 
     def render(self):
         if self.job is not None:self.frame.after_cancel(self.job);self.job=None
@@ -140,15 +179,18 @@ class PaymentRegionPicker:
                 x1*page.rect.width*self.scale,y1*page.rect.height*self.scale,outline='#ae2222' if zone['field'] in ('skip','file_ignore') else '#146c43',width=2,tags='zone')
 
     def start_draw(self,event):
+        if self.mouse_zoom.get():return self.zoom_at(event,-.25)
         if self.document is None:return
         self.start=(self.canvas.canvasx(event.x),self.canvas.canvasy(event.y))
         if self.draft is not None:self.canvas.delete(self.draft)
         self.draft=self.canvas.create_rectangle(*self.start,*self.start,outline='#ed6b24',width=2)
 
     def move_draw(self,event):
+        if self.mouse_zoom.get():return 'break'
         if self.start is not None:self.canvas.coords(self.draft,*self.start,self.canvas.canvasx(event.x),self.canvas.canvasy(event.y))
 
     def end_draw(self,event):
+        if self.mouse_zoom.get():return 'break'
         if self.start is None or self.document is None:return
         page=self.document[self.page_index]
         end=(self.canvas.canvasx(event.x),self.canvas.canvasy(event.y))

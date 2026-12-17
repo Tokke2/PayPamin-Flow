@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Större PDF-förhandsvisning till vänster, kontroller och fasta åtgärdsknappar till höger. Ignorera en hel betalningsfil eller bekräfta en regel utifrån markerad text. Undantag sparas per företag i det lokala JSON-registret och kan återaktiveras. Inga betalningar bokas av en ignoreringsregel.
+Valbar Muszoom i betalningarnas PDF-förhandsvisning: högerklick zoomar in, vänsterklick ut och mushjul zoomar när rutan är ikryssad. Annars används vänster musknapp för att markera rutor och mushjulet rullar utan zoom. Befintliga markeringar och betalningar påverkas inte.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.
