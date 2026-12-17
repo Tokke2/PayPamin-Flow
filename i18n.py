@@ -14,6 +14,12 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Ta bort ruta": "Remove region",
+    "Ritar…": "Drawing…",
+    "Hoppa över rad": "Skip row",
+    "Ignorera fil: kännetecken": "Ignore file: features",
+    "Rensa denna betalnings rutor": "Clear this payment's regions",
+    "Rita en ruta för {field}. Rita om för att justera; Ta bort ruta tar bara bort markeringen.": "Draw a region for {field}. Redraw to adjust; Remove region only removes the selection.",
     "Högerklick zoomar in. Vänsterklick zoomar ut; vänsterdrag markerar. Klicka i PDF:en för mushjul och piltangenter. Ctrl+mushjul zoomar.": "Right click zooms in. Left click zooms out; left drag selects. Click in the PDF to use the wheel and arrow keys. Ctrl+wheel zooms.",
     "Muszoom (höger in, vänster ut, mushjul)": "Mouse zoom (right in, left out, wheel)",
     "Muszoom på: högerklick in, vänsterklick ut, mushjul zoomar. Avmarkera för att rita rutor.": "Mouse zoom on: right click in, left click out, wheel zooms. Uncheck to draw regions.",

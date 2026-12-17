@@ -14,6 +14,8 @@ TRANSLATED_MODULES = [
     ROOT / "app_backup.py",
     ROOT / "payment_match_ui.py",
     ROOT / "payment_regions.py",
+    ROOT / "region_fields.py",
+    ROOT / "payment_template_ui.py",
     ROOT / "payment_file_rules.py",
     ROOT / "payment_matching.py",
     ROOT / "payment_suggestions.py",

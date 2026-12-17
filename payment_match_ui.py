@@ -95,6 +95,7 @@ class PaymentMatchDialog:
             self.region_picker=PaymentRegionPicker(self.regions_host,self.source,self.row['page'],self.row.get('record',0),self._,self.region_changed,controls_parent=self.picker_controls)
             self.region_picker.frame.pack(fill='both',expand=True)
             self.region_picker.zones=deepcopy(self.row.get('reading_zones',[])+self.row.get('file_ignore_zones',[]))
+        self.region_picker.read_values=dict(self.row.get('values',{}))
         self.region_picker.show()
 
     def region_changed(self,field,value,zones):

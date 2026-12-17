@@ -993,6 +993,78 @@ class RealTkAccessibilityTests(unittest.TestCase):
             with connect() as db:self.assertEqual(db.execute('SELECT paid FROM invoices').fetchone()[0],0)
             window.destroy()
 
+    def test_invoice_style_field_rows_labelled_regions_redraw_and_remove_safely(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from payment_match_ui import PaymentMatchDialog
+        from payment_matching import PaymentMatcher
+        from region_fields import FIELD_COLORS
+        from test_payment_matching import match_factory,add_invoice,bank_row,DIGEST
+        from test_payment_suggestions import payment_doc
+        from test_payment_templates import rectangle
+        from i18n import _,set_language
+        set_language('sv')
+        with tempfile.TemporaryDirectory() as folder:
+            connect=match_factory(Path(folder)/'match.sqlite');add_invoice(connect)
+            source=Path(folder)/'Transaktioner_test.pdf'
+            with payment_doc(reference='6585') as doc:doc.save(source)
+            window=self.track(tk.Toplevel(self.root));window.geometry('1100x750')
+            dialog=PaymentMatchDialog(window,PaymentMatcher(connect),bank_row(),DIGEST,source,'Example',_,
+                table_features=Mock(),open_path=Mock(),source_unchanged=lambda:True)
+            window.update();picker=dialog.region_picker;picker.render()
+            def draw(field,text):
+                picker.field_list.mark_buttons[field].invoke()
+                rect=rectangle(picker.document[0],text)
+                width,height=picker.document[0].rect.width*picker.scale,picker.document[0].rect.height*picker.scale
+                picker.canvas.xview_moveto(0);picker.canvas.yview_moveto(0)
+                ox,oy=picker.canvas.canvasx(0),picker.canvas.canvasy(0)
+                picker.start_draw(SimpleNamespace(x=rect[0]*width-ox,y=rect[1]*height-oy))
+                picker.end_draw(SimpleNamespace(x=rect[2]*width-ox,y=rect[3]*height-oy))
+            draw('reference','6585');draw('amount','1250,00');draw('amount','1250,00')
+            self.assertEqual(len(picker.zones),2)  # redraw replaces, never duplicates
+            self.assertEqual(picker.field_list.values['amount'].get(),'1250,00')
+            self.assertEqual(picker.field_list.mark_buttons['amount'].cget('text'),_('Ritar…'))
+            captions=[picker.canvas.itemcget(item,'text') for item in picker.canvas.find_withtag('zone') if picker.canvas.type(item)=='text']
+            self.assertIn(_('Inbetalt belopp'),captions)
+            outlines=[picker.canvas.itemcget(item,'outline') for item in picker.canvas.find_withtag('zone') if picker.canvas.type(item)=='rectangle']
+            self.assertIn(FIELD_COLORS['reference'],outlines);self.assertIn(FIELD_COLORS['amount'],outlines)
+            picker.field_list.remove_buttons['amount'].invoke()
+            self.assertEqual([z['field'] for z in picker.zones],['reference'])
+            self.assertEqual(dialog.amount.get(),'1250,00')
+            picker.clear_regions();self.assertEqual(dialog.row['reading_zones'],[])
+            with connect() as db:
+                self.assertEqual(db.execute('SELECT paid FROM invoices').fetchone()[0],0)
+                self.assertEqual(db.execute('SELECT count(*) FROM bank_payment_allocations').fetchone()[0],0)
+            window.destroy()
+
+    def test_template_field_list_removal_preserves_other_payment_records(self):
+        import tempfile
+        from pathlib import Path
+        from payment_template_ui import PaymentTemplateEditor
+        from payment_templates import TemplateStore
+        from test_payment_templates import factory,example_document,rectangle
+        from i18n import _,set_language
+        set_language('sv')
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'Transaktioner_test.pdf'
+            with example_document() as doc:doc.save(path)
+            store=TemplateStore(factory(Path(folder)/'company.sqlite'),seed_defaults=False)
+            window=self.track(tk.Toplevel(self.root));window.geometry('1100x750')
+            editor=PaymentTemplateEditor(window,store,_);window.update();editor.load_pdf(path)
+            rect=rectangle(editor.document[0],'INV-4242')
+            editor.layout['zones']=[dict(page=0,record=0,field='reference',rect=rect),dict(page=0,record=1,field='reference',rect=rect)]
+            editor.test_page();self.assertEqual(editor.field_list.values['reference'].get(),'INV-4242')
+            editor.field_list.mark_buttons['reference'].invoke()
+            self.assertEqual(editor.field.get(),_('OCR / fakturanummer'))
+            editor.field_list.remove_buttons['reference'].invoke()
+            self.assertEqual(len(editor.layout['zones']),1)
+            self.assertEqual(editor.layout['zones'][0]['record'],1)
+            editor.clear_regions();self.assertEqual(len(editor.layout['zones']),1)
+            self.assertTrue(editor.dirty);self.assertEqual(store.list(),[])
+            window.destroy()
+
     def test_original_bank_pdf_fit_page_zoom_navigation_and_preserved_drafts(self):
         import tempfile
         from pathlib import Path

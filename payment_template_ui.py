@@ -6,6 +6,7 @@ from pathlib import Path
 
 from accessibility import ScrollableForm, ResponsiveActions, preview_raster_scale
 from payment_templates import FIELDS, preview_page
+from region_fields import RegionFieldList,FIELD_COLORS,draw_field_zone
 from payment_import import reference_kind, confirmed_reading
 
 logger = logging.getLogger(__name__)
@@ -103,21 +104,17 @@ class PaymentTemplateEditor:
         ttk.Label(form, text=translate('Fält att markera'), style='Heading.TLabel').pack(anchor='w')
         self.field = tk.StringVar(master=window, value=translate(FIELDS['reference']))
         self.field_keys = list(FIELDS)
-        ttk.Combobox(form, state='readonly', textvariable=self.field,
-                     values=[translate(FIELDS[key]) for key in self.field_keys], width=24).pack(fill='x', pady=6)
+        ordered={key:FIELDS[key] for key in ('reference','amount','date','payer','recipient','transaction_id','currency','skip','ignore')}
+        self.field_list=RegionFieldList(form,ordered,translate,self.select_field,self.remove_field)
+        self.results=self.field_list.values
+        self.field.trace_add('write',lambda *args:self.field_list.set_active(self.field_key()))
+        self.field_list.set_active('reference')
         self.ignore_page = tk.BooleanVar(master=window)
         ttk.Checkbutton(form, text=translate('Ignorera hela sidan'), variable=self.ignore_page,
                         command=self.toggle_ignore_page).pack(anchor='w', pady=4)
         ttk.Button(form, text=translate('Ångra senaste rutan på sidan'), command=self.undo_zone).pack(fill='x', pady=4)
         ttk.Button(form, text=translate('Testa mallen på aktuell sida'), command=self.test_page).pack(fill='x', pady=4)
-        ttk.Label(form, text=translate('Avläst text – inte bokförda betalningar'), wraplength=270, style='Heading.TLabel').pack(anchor='w', pady=6)
-        self.results = {}
-        for key, label in FIELDS.items():
-            if key == 'ignore':
-                continue
-            ttk.Label(form, text=translate(label), style='BodyBold.TLabel').pack(anchor='w', pady=(6,0))
-            value = tk.StringVar(master=window, value='—'); self.results[key] = value
-            ttk.Label(form, textvariable=value, wraplength=260, justify='left').pack(anchor='w')
+        ttk.Button(form,text=translate('Rensa denna betalnings rutor'),command=self.clear_regions).pack(fill='x',pady=4)
         ttk.Label(form, text=translate('Fasta områden per sida, inte automatisk tabelläsning. Skannade bilder utan textlager kräver OCR och kan inte läsas i denna vy.'), wraplength=270, justify='left').pack(fill='x', pady=12)
         rule=ttk.Label(form,text=translate('C/IF + tvåsiffrigt årtal ignoreras per betalning, även äldre år. Endast numeriska referenser räknas som Fortnox. Annat kräver granskning.'),wraplength=270,justify='left')
         rule.pack(fill='x',pady=8)
@@ -126,6 +123,28 @@ class PaymentTemplateEditor:
         ttk.Label(form,textvariable=self.learning_status,wraplength=270,justify='left').pack(fill='x',pady=8)
         self.refresh_templates()
         self.dirty = False
+
+    def field_key(self):
+        return next(key for key in FIELDS if self._(FIELDS[key])==self.field.get())
+
+    def select_field(self,field):
+        self.field.set(self._(FIELDS[field]))
+        self.draw_zones()
+        self.status.set(self._('Rita en ruta för {field}. Rita om för att justera; Ta bort ruta tar bara bort markeringen.',field=self._(FIELDS[field])))
+
+    def remove_field(self,field):
+        self.start=None
+        if self.draft is not None:self.canvas.delete(self.draft);self.draft=None
+        record=int(self.record.get())-1
+        self.layout['zones']=[z for z in self.layout['zones'] if (z['page'],z.get('record',0),z['field'])!=(self.page,record,field)]
+        self.dirty=True;self.draw_zones();self.test_page()
+
+    def clear_regions(self):
+        self.start=None
+        if self.draft is not None:self.canvas.delete(self.draft);self.draft=None
+        record=int(self.record.get())-1
+        self.layout['zones']=[z for z in self.layout['zones'] if (z['page'],z.get('record',0))!=(self.page,record)]
+        self.dirty=True;self.draw_zones();self.test_page()
 
     def mark_dirty(self):
         self.dirty = True
@@ -365,10 +384,9 @@ class PaymentTemplateEditor:
         for zone in self.layout['zones']:
             if zone['page'] != self.page:
                 continue
-            x0,y0,x1,y1 = zone['rect']
-            color = '#ae2222' if zone['field']=='ignore' else '#146c43'
-            self.canvas.create_rectangle(x0*width,y0*height,x1*width,y1*height,outline=color,width=2,tags='zone')
-            self.canvas.create_text(x0*width+3,y0*height+3,text=f"{zone.get('record',0)+1}: {self._(FIELDS[zone['field']])}",anchor='nw',fill=color,tags='zone')
+            draw_field_zone(self.canvas,zone,width,height,
+                            f"{zone.get('record',0)+1}: {self._(FIELDS[zone['field']])}",
+                            zone['field']==self.field_key() and zone.get('record',0)==int(self.record.get())-1)
         if self.page in self.layout['ignored_pages']:
             self.canvas.create_rectangle(1,1,width-1,height-1,outline='#ae2222',width=4,tags='zone')
             self.canvas.create_text(12,12,text=self._('Sidan ignoreras.'),anchor='nw',fill='#ae2222',tags='zone')
@@ -380,7 +398,7 @@ class PaymentTemplateEditor:
         if self.draft is not None:
             self.canvas.delete(self.draft)
         x,y = self.start
-        self.draft = self.canvas.create_rectangle(x,y,x,y,outline='#ed6b24',width=2)
+        self.draft = self.canvas.create_rectangle(x,y,x,y,outline=FIELD_COLORS.get(self.field_key(),'#334155'),width=2,dash=(5,3))
 
     def move_draw(self, event):
         if self.start is not None and self.draft is not None:

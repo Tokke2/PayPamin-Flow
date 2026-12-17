@@ -6,7 +6,7 @@ from pathlib import PurePosixPath
 APP_NAME = "PayPamin Flow"
 APP_SLUG = "paypamin-flow"
 APP_ID = "se.paypamin.flow"
-APP_VERSION = "0.7.50"
+APP_VERSION = "0.7.51"
 APP_AUTHOR = "PayPamin Flow"
 COPYRIGHT_YEAR = "2026"
 APP_COPYRIGHT = f"Copyright © {COPYRIGHT_YEAR} {APP_AUTHOR}"
@@ -62,6 +62,7 @@ PYTHON_PACKAGE_REQUIRED_FILES = (
     "payment_matching.py",
     "payment_suggestions.py",
     "payment_regions.py",
+    "region_fields.py",
     "payment_register.py",
     "payment_file_rules.py",
     "payment_match_ui.py",

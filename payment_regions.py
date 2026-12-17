@@ -6,6 +6,7 @@ import logging
 
 from accessibility import preview_raster_scale, ResponsiveActions
 from payment_templates import preview_page
+from region_fields import RegionFieldList,FIELD_COLORS,draw_field_zone
 
 logger=logging.getLogger(__name__)
 
@@ -21,13 +22,11 @@ class PaymentRegionPicker:
         self.record_page=page_index
         self.frame=ttk.Frame(parent)
         host=controls_parent if controls_parent is not None else self.frame
-        toolbar=ttk.Frame(host);toolbar.pack(fill='x')
         self.field=tk.StringVar(master=parent,value='reference')
-        labels=dict(reference=translate('Fakturanr'),amount=translate('Inbetalt belopp'),date=translate('Betalningsdatum'),
-                    skip=translate('⏭ Markera för att skippa'),file_ignore=translate('Kännetecken för filer att ignorera'))
-        self.field_choice=ttk.Combobox(toolbar,state='readonly',values=list(labels.values()))
-        self.field_choice.current(0);self.field_choice.pack(fill='x',pady=3)
-        self.field_choice.bind('<<ComboboxSelected>>',lambda e:self.field.set(list(labels)[self.field_choice.current()]))
+        self.field_labels=dict(reference='Fakturanr',amount='Inbetalt belopp',date='Betalningsdatum',
+                               skip='Hoppa över rad',file_ignore='Ignorera fil: kännetecken')
+        self.read_values={}
+        self.field_list=RegionFieldList(host,self.field_labels,translate,self.select_field,self.remove_field)
         zoom_bar=ttk.Frame(host);zoom_bar.pack(fill='x')
         controls=[]
         for label,command in (('−',lambda:self.set_zoom(self.zoom-.25)),('+',lambda:self.set_zoom(self.zoom+.25)),('Anpassa sida',lambda:self.fit('page')),('Anpassa bredd',lambda:self.fit('width'))):
@@ -41,6 +40,7 @@ class PaymentRegionPicker:
         ttk.Label(nav,textvariable=self.page_text).pack(side='left',padx=8)
         ttk.Button(nav,text='▶',width=3,command=lambda:self.change_page(1)).pack(side='left')
         ttk.Button(host,text=translate('Ångra senaste markeringen'),command=self.undo_zone).pack(fill='x',pady=3)
+        ttk.Button(host,text=translate('Rensa denna betalnings rutor'),command=self.clear_regions).pack(fill='x',pady=3)
         self.ignore_similar=tk.BooleanVar(master=parent,value=False)
         ttk.Checkbutton(host,text=translate('Ignorera även filer med markerad text'),variable=self.ignore_similar).pack(anchor='w',pady=3)
         self.status=tk.StringVar(master=parent,value=translate('Högerklick zoomar in. Vänsterklick zoomar ut; vänsterdrag markerar. Klicka i PDF:en för mushjul och piltangenter. Ctrl+mushjul zoomar.'))
@@ -70,6 +70,8 @@ class PaymentRegionPicker:
         for sequence in ('<MouseWheel>','<Button-4>','<Button-5>'):
             self.canvas.bind(sequence,self.scroll)
         self.frame.bind('<Destroy>',self.destroyed,add='+')
+        self.field.trace_add('write',lambda *args:self.active_changed())
+        self.field_list.set_active(self.field.get())
 
     def show(self):
         if self.document is None:
@@ -98,11 +100,49 @@ class PaymentRegionPicker:
         self.page_index=min(len(self.document)-1,max(0,self.page_index+delta))
         self.render();self.canvas.xview_moveto(0);self.canvas.yview_moveto(0)
 
+    def select_field(self,field):
+        self.cancel_draw()
+        if field!='file_ignore' and self.page_index!=self.record_page:
+            self.page_index=self.record_page;self.render()
+        self.field.set(field)
+        self.status.set(self._('Rita en ruta för {field}. Rita om för att justera; Ta bort ruta tar bara bort markeringen.',field=self._(self.field_labels[field])))
+
+    def active_changed(self):
+        self.field_list.set_active(self.field.get());self.draw_zones()
+
+    def refresh_previews(self):
+        for field in self.field_labels:
+            values=[]
+            if self.document is not None:
+                for zone in self.zones:
+                    if zone['field']!=field or zone['page']!=self.page_index:continue
+                    mapped=dict(zone,field='reference') if field=='file_ignore' else zone
+                    layout=dict(format=1,zones=[mapped],ignored_pages=[])
+                    value=preview_page(self.document,layout,zone['page'],zone.get('record',0)).get(mapped['field'],'')
+                    values.append(value or self._('(ingen läsbar text)'))
+            text=' / '.join(values) if values else str(self.read_values.get(field,''))
+            self.field_list.set_value(field,text[:160]+('…' if len(text)>160 else ''))
+
+    def changed_zones(self,field='',value=''):
+        if value.strip() and field in ('reference','amount','date'):self.read_values[field]=value
+        self.draw_zones();self.refresh_previews()
+        if not any(z['field']=='file_ignore' for z in self.zones):self.ignore_similar.set(False)
+        self.on_change(field,value,list(self.zones))
+
+    def remove_field(self,field):
+        self.cancel_draw()
+        self.zones=[z for z in self.zones if not (z['field']==field and z['page']==self.page_index)]
+        self.changed_zones(field)
+
+    def clear_regions(self):
+        self.cancel_draw()
+        self.zones=[z for z in self.zones if z['page']!=self.page_index]
+        self.changed_zones()
+
     def undo_zone(self):
         if not self.zones:return
-        removed=self.zones.pop();self.draw_zones()
-        if not any(z['field']=='file_ignore' for z in self.zones):self.ignore_similar.set(False)
-        self.on_change(removed['field'],'',list(self.zones))
+        removed=self.zones.pop()
+        self.changed_zones(removed['field'])
 
     def scroll(self,event):
         if not self.has_focus():return 'break'
@@ -174,7 +214,7 @@ class PaymentRegionPicker:
             self.canvas.delete('all');self.start=None;self.draft=None
             self.canvas.create_image(0,0,image=self.photo,anchor='nw')
             self.canvas.configure(scrollregion=(0,0,pixmap.width,pixmap.height))
-            self.draw_zones()
+            self.draw_zones();self.refresh_previews()
         except Exception as exc:
             logger.exception('Inline payment preview failed');self.status.set(str(exc))
 
@@ -184,16 +224,15 @@ class PaymentRegionPicker:
         page=self.document[self.page_index]
         for zone in self.zones:
             if zone['page']!=self.page_index:continue
-            x0,y0,x1,y1=zone['rect']
-            self.canvas.create_rectangle(x0*page.rect.width*self.scale,y0*page.rect.height*self.scale,
-                x1*page.rect.width*self.scale,y1*page.rect.height*self.scale,outline='#ae2222' if zone['field'] in ('skip','file_ignore') else '#146c43',width=2,tags='zone')
+            draw_field_zone(self.canvas,zone,page.rect.width*self.scale,page.rect.height*self.scale,
+                            self._(self.field_labels[zone['field']]),zone['field']==self.field.get())
 
     def start_draw(self,event):
         self.canvas.focus_set()
         if self.document is None:return
         self.start=(self.canvas.canvasx(event.x),self.canvas.canvasy(event.y))
         if self.draft is not None:self.canvas.delete(self.draft)
-        self.draft=self.canvas.create_rectangle(*self.start,*self.start,outline='#ed6b24',width=2)
+        self.draft=self.canvas.create_rectangle(*self.start,*self.start,outline=FIELD_COLORS.get(self.field.get(),'#334155'),width=2,dash=(5,3))
 
     def move_draw(self,event):
         if self.start is not None:self.canvas.coords(self.draft,*self.start,self.canvas.canvasx(event.x),self.canvas.canvasy(event.y))
@@ -227,9 +266,8 @@ class PaymentRegionPicker:
                     self.status.set(self._('Högst åtta kännetecken. Ångra en markering för att välja om.'));return
                 self.zones.append(zone);self.ignore_similar.set(True)
             else:self.zones=[z for z in self.zones if z['field']!=field]+[zone]
-            self.draw_zones()
+            self.changed_zones(field,value)
             self.status.set(self._('Avläst i rutan: {value}',value=value or '—'))
-            self.on_change(field,value,list(self.zones))
         except Exception as exc:
             logger.exception('Inline payment region read failed');self.status.set(str(exc))
 

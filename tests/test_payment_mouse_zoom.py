@@ -16,6 +16,7 @@ class MouseZoomTests(unittest.TestCase):
         picker.canvas.focus_get.return_value=picker.canvas if focused else None
         picker.photo=Mock();picker.photo.width.return_value=1000;picker.photo.height.return_value=1000
         picker.set_zoom=Mock();picker.start=None;picker.draft=None
+        picker.field=Mock(get=Mock(return_value='reference'))
         return picker
 
     def test_unfocused_wheel_and_keys_never_zoom_scroll_or_steal_focus(self):

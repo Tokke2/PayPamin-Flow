@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.51
+
+- Mallritning inspirerad av InvoiceBundles fältbaserade arbetsflöde: tydlig färg per fält, märkta läsrutor och en fältlista med avläst text, Markera och Ta bort ruta. Samma presentation i betalningsmatchning och betalningsmallarnas editor.
+- Rita om ett valt fält för att justera rutan. Aktivt fält markeras tydligt; pågående ruta visas streckad i fältets färg. Ta bort en ruta eller rensa den aktuella betalningens rutor utan att röra andra sidor/betalningar eller redan avlästa belopp och datum.
+- Direkt högerklickszoom, klickfokus för rullning/piltangenter och företagsspecifik, uttryckligt bekräftad inlärning behålls. Mallritning eller radering av en ruta bokför aldrig en betalning.
+
 ## 0.7.50
 
 - Ingen Muszoom-kryssruta: högerklick zoomar in direkt och ett enkelt vänsterklick zoomar ut. Vänsterdrag markerar fortfarande läsfält, skip-rader eller filkännetecken.
