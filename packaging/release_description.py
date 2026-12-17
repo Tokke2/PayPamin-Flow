@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Valbar Muszoom i betalningarnas PDF-förhandsvisning: högerklick zoomar in, vänsterklick ut och mushjul zoomar när rutan är ikryssad. Annars används vänster musknapp för att markera rutor och mushjulet rullar utan zoom. Befintliga markeringar och betalningar påverkas inte.
+Ingen kryssruta för muszoom. Högerklick i betalningarnas PDF-förhandsvisning zoomar in direkt, vänsterklick zoomar ut och vänsterdrag markerar. Klicka i PDF:en för att aktivera mushjulsrullning och piltangenter; Ctrl+mushjul zoomar. Befintliga markeringar och betalningar påverkas inte.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.

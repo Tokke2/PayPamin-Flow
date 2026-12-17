@@ -1,4 +1,4 @@
-"""Mouse gestures are opt-in and never double as payment-region marking."""
+"""Direct click zoom with focus-gated wheel/keys and independent drag marking."""
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
@@ -7,59 +7,74 @@ from payment_regions import PaymentRegionPicker
 
 
 class MouseZoomTests(unittest.TestCase):
-    def picker(self,enabled=False):
+    def picker(self,focused=False):
         picker=object.__new__(PaymentRegionPicker)
-        picker.mouse_zoom=Mock(get=Mock(return_value=enabled))
-        picker.document=object();picker.zoom=1;picker.scale=1
+        picker.document=[SimpleNamespace(rect=SimpleNamespace(width=600,height=800))]
+        picker.page_index=0;picker.zoom=1;picker.scale=1
         picker.canvas=Mock();picker.canvas.canvasx.side_effect=lambda x:x
         picker.canvas.canvasy.side_effect=lambda y:y
+        picker.canvas.focus_get.return_value=picker.canvas if focused else None
         picker.photo=Mock();picker.photo.width.return_value=1000;picker.photo.height.return_value=1000
         picker.set_zoom=Mock();picker.start=None;picker.draft=None
         return picker
 
-    def test_unchecked_wheel_ctrl_wheel_and_right_click_never_zoom(self):
+    def test_unfocused_wheel_and_keys_never_zoom_scroll_or_steal_focus(self):
         picker=self.picker()
         for event in (SimpleNamespace(delta=120),SimpleNamespace(num=4),SimpleNamespace(num=5)):
-            self.assertEqual(picker.wheel(event),'break')
-            picker.scroll(event)
-        picker.right_click(SimpleNamespace(x=100,y=100))
+            self.assertEqual(picker.wheel(event),'break');picker.scroll(event)
+        picker.arrow_scroll(SimpleNamespace(keysym='Down'))
         picker.set_zoom.assert_not_called()
-        self.assertEqual(picker.canvas.yview_scroll.call_count,3)
-
-    def test_enabled_left_click_out_right_in_and_wheel_both_platform_forms(self):
-        picker=self.picker(True)
-        event=SimpleNamespace(x=100,y=100,delta=120)
-        picker.start_draw(event);picker.set_zoom.assert_called_with(.75)
-        picker.right_click(event);picker.set_zoom.assert_called_with(1.25)
-        picker.scroll(event);picker.set_zoom.assert_called_with(1.25)
-        picker.wheel(SimpleNamespace(num=5,x=100,y=100));picker.set_zoom.assert_called_with(.75)
-        picker.wheel(SimpleNamespace(delta=-1,x=100,y=100));picker.set_zoom.assert_called_with(.75)
-        picker.wheel(SimpleNamespace(num=4,x=100,y=100));picker.set_zoom.assert_called_with(1.25)
-        self.assertIsNone(picker.start)
-        picker.canvas.create_rectangle.assert_not_called()
         picker.canvas.yview_scroll.assert_not_called()
+        picker.canvas.focus_set.assert_not_called()
+
+    def test_right_click_directly_zooms_and_focuses_without_checkbox(self):
+        picker=self.picker()
+        picker.right_click(SimpleNamespace(x=100,y=100))
+        picker.canvas.focus_set.assert_called_once_with()
+        picker.set_zoom.assert_called_once_with(1.25)
+        self.assertFalse(hasattr(picker,'mouse_zoom'))
+
+    def test_focused_plain_wheel_scrolls_ctrl_wheel_zooms_and_keys_pan(self):
+        picker=self.picker(True)
+        picker.scroll(SimpleNamespace(delta=120))
+        picker.canvas.yview_scroll.assert_called_with(-3,'units')
+        picker.set_zoom.assert_not_called()
+        picker.wheel(SimpleNamespace(num=5,x=100,y=100));picker.set_zoom.assert_called_with(.75)
+        picker.wheel(SimpleNamespace(num=4,x=100,y=100));picker.set_zoom.assert_called_with(1.25)
+        picker.arrow_scroll(SimpleNamespace(keysym='Right'));picker.canvas.xview_scroll.assert_called_with(3,'units')
+        picker.arrow_scroll(SimpleNamespace(keysym='Left'));picker.canvas.xview_scroll.assert_called_with(-3,'units')
+        picker.arrow_scroll(SimpleNamespace(keysym='Down'));picker.canvas.yview_scroll.assert_called_with(3,'units')
+        picker.arrow_scroll(SimpleNamespace(keysym='Up'));picker.canvas.yview_scroll.assert_called_with(-3,'units')
+
+    def test_left_click_or_tiny_jitter_zooms_out_without_reading_a_region(self):
+        for x,y in ((100,100),(102,101)):
+            picker=self.picker()
+            picker.start_draw(SimpleNamespace(x=100,y=100))
+            picker.set_zoom.assert_not_called()  # wait for release: may be a drag
+            picker.end_draw(SimpleNamespace(x=x,y=y))
+            picker.set_zoom.assert_called_once_with(.75)
+            self.assertIsNone(picker.start);self.assertIsNone(picker.draft)
 
     def test_zero_delta_and_zoom_limits_do_not_render_again(self):
         picker=self.picker(True)
         picker.wheel(SimpleNamespace(delta=0))
         picker.zoom=6;picker.right_click(SimpleNamespace(x=100,y=100))
-        picker.zoom=.5;picker.start_draw(SimpleNamespace(x=100,y=100))
+        picker.zoom=.5;picker.zoom_at(SimpleNamespace(x=100,y=100),-.25)
         picker.set_zoom.assert_not_called()
 
-    def test_switching_mode_discards_only_unfinished_rectangle(self):
-        picker=self.picker(True)
-        picker.start=(10,20);picker.draft=42;picker.status=Mock();picker._=lambda text:text
+    def test_focus_loss_or_escape_discards_only_unfinished_rectangle(self):
+        picker=self.picker()
+        picker.start=(10,20);picker.draft=42
         picker.zones=[dict(field='amount',rect=[.1,.1,.2,.2])]
-        picker.mouse_mode_changed()
+        picker.cancel_draw()
         picker.canvas.delete.assert_called_once_with(42)
         self.assertIsNone(picker.start);self.assertIsNone(picker.draft)
         self.assertEqual(len(picker.zones),1)
-        picker.move_draw(SimpleNamespace(x=100,y=100))
         picker.end_draw(SimpleNamespace(x=100,y=100))
-        picker.canvas.coords.assert_not_called()
+        picker.set_zoom.assert_not_called()
 
     def test_zoom_keeps_pointer_pdf_position(self):
-        picker=self.picker(True)
+        picker=self.picker()
         picker.canvas.canvasx.side_effect=lambda x:x+100
         picker.canvas.canvasy.side_effect=lambda y:y+200
         def render(value):picker.zoom=value;picker.scale=2

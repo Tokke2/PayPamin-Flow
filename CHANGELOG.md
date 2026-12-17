@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.50
+
+- Ingen Muszoom-kryssruta: högerklick zoomar in direkt och ett enkelt vänsterklick zoomar ut. Vänsterdrag markerar fortfarande läsfält, skip-rader eller filkännetecken.
+- Klick i PDF-förhandsvisningen ger fokus. Först då fungerar mushjulsrullning, Ctrl+mushjul för zoom och piltangenter för vågrät/lodrät rullning. Fälten till höger behåller sina vanliga tangenter och mushjul.
+- Fokusbyte och högerklick avbryter ofärdiga rutor utan att ändra bekräftade markeringar eller betalningar. Små klickrörelser skapar inte oavsiktliga rutor.
+
 ## 0.7.49
 
 - Kryssrutan ”Muszoom” i betalningarnas PDF-förhandsvisning: högerklick zoomar in, vänsterklick ut och mushjul zoomar endast när rutan är ikryssad. Av som standard så markeringar inte skapas eller ändras av zoomning.

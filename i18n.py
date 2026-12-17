@@ -14,6 +14,7 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Högerklick zoomar in. Vänsterklick zoomar ut; vänsterdrag markerar. Klicka i PDF:en för mushjul och piltangenter. Ctrl+mushjul zoomar.": "Right click zooms in. Left click zooms out; left drag selects. Click in the PDF to use the wheel and arrow keys. Ctrl+wheel zooms.",
     "Muszoom (höger in, vänster ut, mushjul)": "Mouse zoom (right in, left out, wheel)",
     "Muszoom på: högerklick in, vänsterklick ut, mushjul zoomar. Avmarkera för att rita rutor.": "Mouse zoom on: right click in, left click out, wheel zooms. Uncheck to draw regions.",
     "Muszoom av: dra med vänster musknapp för att markera. Mushjulet rullar utan att zooma.": "Mouse zoom off: drag with the left button to select regions. The wheel scrolls without zooming.",

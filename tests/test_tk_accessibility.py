@@ -935,7 +935,7 @@ class RealTkAccessibilityTests(unittest.TestCase):
             self.assertEqual(dialog.result['ignore_rule']['selections'][0]['text'],'example payment')
             with connect() as db:self.assertEqual(db.execute('SELECT count(*) FROM bank_payment_allocations').fetchone()[0],0)
 
-    def test_payment_mouse_zoom_opt_in_real_clicks_and_wheel_never_mark_regions(self):
+    def test_payment_click_zoom_and_focus_gated_wheel_and_arrow_keys(self):
         import tempfile
         from pathlib import Path
         from unittest.mock import Mock
@@ -951,33 +951,45 @@ class RealTkAccessibilityTests(unittest.TestCase):
             window=self.track(tk.Toplevel(self.root));window.geometry('1100x750')
             dialog=PaymentMatchDialog(window,PaymentMatcher(connect),bank_row(),DIGEST,source,'Example',_,
                 table_features=Mock(),open_path=Mock(),source_unchanged=lambda:True)
-            window.update();picker=dialog.region_picker;picker.render()
-            canvas=picker.canvas
-            self.assertFalse(picker.mouse_zoom.get())
+            window.update();window.focus_force();window.update()
+            picker=dialog.region_picker;picker.render();canvas=picker.canvas
+            self.assertFalse(hasattr(picker,'mouse_zoom_button'))
             before=dialog.draft_row()['values']
-            canvas.event_generate('<MouseWheel>',delta=120,x=100,y=100)
-            canvas.event_generate('<ButtonPress-3>',x=100,y=100)
-            self.assertEqual(picker.zoom,1)
-            picker.mouse_zoom_button.invoke()
-            self.assertTrue(picker.mouse_zoom.get())
-            canvas.event_generate('<ButtonPress-3>',x=100,y=100)
-            self.assertEqual(picker.zoom,1.25)
-            canvas.event_generate('<ButtonPress-1>',x=100,y=100)
-            canvas.event_generate('<B1-Motion>',x=160,y=160)
-            canvas.event_generate('<ButtonRelease-1>',x=160,y=160)
-            self.assertEqual(picker.zoom,1)
-            canvas.event_generate('<MouseWheel>',delta=120,x=100,y=100)
-            self.assertEqual(picker.zoom,1.25)
+            picker.set_zoom(3)
+            # Hover/wheel without PDF focus must do nothing, including Ctrl.
+            dialog.surface.canvas.focus_set();window.update()
+            view=canvas.yview()
             canvas.event_generate('<MouseWheel>',delta=-120,x=100,y=100)
-            self.assertEqual(picker.zoom,1)
+            canvas.event_generate('<Control-MouseWheel>',delta=120,x=100,y=100)
+            self.assertEqual(canvas.yview(),view);self.assertEqual(picker.zoom,3)
+            canvas.event_generate('<ButtonPress-3>',x=100,y=100);window.update()
+            self.assertEqual(picker.zoom,3.25)
+            self.assertTrue(picker.has_focus())
+            canvas.event_generate('<ButtonPress-1>',x=100,y=100)
+            canvas.event_generate('<ButtonRelease-1>',x=100,y=100)
+            self.assertEqual(picker.zoom,3)
+            canvas.xview_moveto(.2);canvas.yview_moveto(.2)
+            y=canvas.yview()[0]
+            canvas.event_generate('<Down>')
+            self.assertGreater(canvas.yview()[0],y)
+            x=canvas.xview()[0]
+            canvas.event_generate('<Right>')
+            self.assertGreater(canvas.xview()[0],x)
+            y=canvas.yview()[0]
+            canvas.event_generate('<MouseWheel>',delta=-120,x=100,y=100)
+            self.assertGreater(canvas.yview()[0],y)
+            self.assertEqual(picker.zoom,3)
+            canvas.event_generate('<Control-MouseWheel>',delta=120,x=100,y=100)
+            self.assertEqual(picker.zoom,3.25)
             self.assertEqual(picker.zones,[])
             self.assertEqual(dialog.draft_row()['values'],before)
-            picker.mouse_zoom_button.invoke()
             canvas.event_generate('<ButtonPress-1>',x=100,y=100)
             self.assertIsNotNone(picker.start)
-            picker.mouse_zoom_button.invoke()
+            dialog.surface.canvas.focus_set();window.update()
             self.assertIsNone(picker.start);self.assertIsNone(picker.draft)
-            self.assertEqual(picker.zones,[])
+            view=canvas.yview()
+            canvas.event_generate('<MouseWheel>',delta=-120,x=100,y=100)
+            self.assertEqual(canvas.yview(),view)
             with connect() as db:self.assertEqual(db.execute('SELECT paid FROM invoices').fetchone()[0],0)
             window.destroy()
 
