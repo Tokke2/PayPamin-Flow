@@ -12,12 +12,12 @@ def draw_field_zone(canvas,zone,width,height,label,active=False):
     color=FIELD_COLORS.get(zone['field'],'#334155')
     x0,y0,x1,y1=zone['rect'];x0*=width;x1*=width;y0*=height;y1*=height
     canvas.create_rectangle(x0,y0,x1,y1,outline=color,fill=color,stipple='gray12',
-                            width=3 if active else 2,tags='zone')
-    text=canvas.create_text(x0+3,max(2,y0-18),text=label,anchor='nw',fill='white',tags='zone')
+                            width=3 if active else 2,tags=('zone','zone-area'))
+    text=canvas.create_text(x0+3,max(2,y0-18),text=label,anchor='nw',fill='white',tags=('zone','zone-label'))
     bounds=canvas.bbox(text)
     if bounds:
         canvas.create_rectangle(bounds[0]-2,bounds[1]-1,bounds[2]+2,bounds[3]+1,
-                                fill=color,outline=color,tags='zone')
+                                fill=color,outline=color,tags=('zone','zone-caption'))
         canvas.tag_raise(text)
 
 
