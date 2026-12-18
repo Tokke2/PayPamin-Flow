@@ -98,6 +98,38 @@ class RealTkAccessibilityTests(unittest.TestCase):
         self._dialogs.append(dialog)
         return dialog
 
+    def test_ledger_receipt_requests_missing_invoice_copies_and_can_defer(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import Mock,patch
+        from test_database import load_headless_app
+        with tempfile.TemporaryDirectory() as folder:
+            app=load_headless_app(Path(folder));app.tk=tk;app.ttk=ttk;app.tkfont=tkfont
+            app.init_db();app.set_language('sv')
+            owner=self.track(tk.Toplevel(self.root))
+            owner._new_toplevel=lambda title:self.track(tk.Toplevel(owner))
+            owner._last_archived_ledger_pdfs=0
+            owner._finalize_window_actions=Mock()
+            owner.show_ledger_history=Mock()
+            report=SimpleNamespace(list_date='2026-11-25',entries=[SimpleNamespace(invoice_no='1001')])
+            result=SimpleNamespace(plan=None,imported=1,existing=0,marked_paid=0,payment_updates=0)
+            missing=[dict(id=1,invoice_no='1001')]
+            with patch.object(app,'ledger_invoice_copies_needed',return_value=missing), patch.object(app,'ledger_receipt_text',return_value='Reskontran är sparad.'), patch.object(app.ReminderApp,'import_ledger_copies',return_value=None) as pick:
+                win=app.ReminderApp.show_ledger_receipt(owner,'ledger.pdf',report,result,None)
+                win.update()
+                self.assertIn('Steg 2 av 2',win._copy_status.get())
+                self.assertIn('1001',win._copy_status.get())
+                for width in (900,650):
+                    win.geometry(f'{width}x560');win.update()
+                    self.assertTrue(win._copy_button.winfo_ismapped())
+                    self.assertLess(win._copy_button.winfo_rootx()+win._copy_button.winfo_width(),win.winfo_rootx()+win.winfo_width()+2)
+                win._copy_button.invoke();win.update()
+                pick.assert_called_once_with(owner,invoice_ids=[1],parent=win)
+                self.assertIn('1001',win._copy_status.get())
+                self.assertEqual(win.grab_current(),win)
+                win.destroy()
+
     def test_raw_ppm_preview_is_accepted_by_native_tk_without_base64(self):
         pixels = b"P6\n2 1\n255\n" + bytes((255, 0, 0, 0, 255, 0))
         photo = tk.PhotoImage(master=self.root, data=pixels, format="PPM")

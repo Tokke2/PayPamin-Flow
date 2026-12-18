@@ -132,6 +132,66 @@ class OriginalInvoiceEnrichmentTests(unittest.TestCase):
         self.assertEqual(after_ledger["p2_snapshot"], "p2-history")
         self.assertEqual(after_ledger["ledger_last_seen"], "2026-11-03")
 
+    def test_copy_request_excludes_available_originals_and_other_rows(self):
+        row=self.save_ledger_invoice()
+        self.assertEqual([r['id'] for r in self.app.ledger_invoice_copies_needed(['1001'])],[row['id']])
+        self.assertEqual(self.app.ledger_invoice_copies_needed(['9999']),[])
+        with self.app.connect() as db:
+            db.execute("UPDATE invoices SET source=? WHERE id=?",(str(self.original),row['id']))
+        self.assertEqual(self.app.ledger_invoice_copies_needed(),[])
+        self.original.unlink()
+        self.assertEqual(len(self.app.ledger_invoice_copies_needed()),1)
+        with self.app.connect() as db:db.execute("UPDATE invoices SET ignored=1 WHERE id=?",(row['id'],))
+        self.assertEqual(self.app.ledger_invoice_copies_needed(),[])
+
+    def test_batch_copy_request_links_paid_invoice_without_changing_history(self):
+        row=self.save_ledger_invoice()
+        with self.app.connect() as db:
+            db.execute("UPDATE invoices SET paid=amount WHERE id=?",(row['id'],))
+            row=db.execute("SELECT * FROM invoices WHERE id=?",(row['id'],)).fetchone()
+        before=self.history(row)
+        def save_reviewed(title,**kwargs):
+            merged=self.app.merge_original_invoice_values(kwargs['row'],kwargs['guess'])
+            merged.update(source=kwargs['source'],source_hash=kwargs['source_hash'],reviewed=1)
+            self.assertIsNone(self.app.save_invoice_record(merged,kwargs['row']['id']))
+            return True
+        owner=self.owner(row,Mock(side_effect=save_reviewed));owner.refresh=Mock()
+        with patch.object(self.app.filedialog,'askopenfilenames',create=True,return_value=(str(self.original),str(self.original))), patch.object(self.app,'read_invoice_candidates',return_value=[self.candidate()]) as read, patch.object(self.app.messagebox,'showinfo',create=True):
+            result=self.app.ReminderApp.import_ledger_copies(owner)
+        self.assertEqual(result,dict(linked=1,remaining=0,unmatched=0,failed=0))
+        read.assert_called_once()
+        with self.app.connect() as db:
+            rows=db.execute("SELECT * FROM invoices").fetchall()
+        self.assertEqual(len(rows),1)
+        self.assertEqual(self.history(rows[0]),before)
+        self.assertEqual(self.app.ledger_invoice_copies_needed(),[])
+
+    def test_cancel_copy_picker_does_not_change_ledger(self):
+        row=self.save_ledger_invoice()
+        owner=self.owner(row,Mock());owner.refresh=Mock()
+        with patch.object(self.app.filedialog,'askopenfilenames',create=True,return_value=()), patch.object(self.app,'read_invoice_candidates') as read:
+            self.assertIsNone(self.app.ReminderApp.import_ledger_copies(owner))
+        read.assert_not_called();owner.invoice_dialog.assert_not_called()
+        self.assertEqual(len(self.app.ledger_invoice_copies_needed()),1)
+
+    def test_unknown_numbers_and_read_errors_never_create_invoices(self):
+        row=self.save_ledger_invoice()
+        owner=self.owner(row,Mock());owner.refresh=Mock()
+        with patch.object(self.app.filedialog,'askopenfilenames',create=True,return_value=('unknown.pdf','broken.pdf')), patch.object(self.app,'read_invoice_candidates',side_effect=[[self.candidate('9999')],ValueError('unreadable')]), patch.object(self.app.messagebox,'showinfo',create=True), self.assertLogs(self.app.logger,level='ERROR'):
+            result=self.app.ReminderApp.import_ledger_copies(owner)
+        self.assertEqual(result,dict(linked=0,remaining=1,unmatched=1,failed=1))
+        owner.invoice_dialog.assert_not_called()
+        with self.app.connect() as db:self.assertEqual(db.execute('SELECT count(*) FROM invoices').fetchone()[0],1)
+
+    def test_copy_request_restricts_to_receipt_ids(self):
+        row=self.save_ledger_invoice()
+        owner=self.owner(row,Mock());owner.refresh=Mock()
+        with patch.object(self.app.filedialog,'askopenfilenames',create=True) as pick, patch.object(self.app.messagebox,'showinfo',create=True):
+            result=self.app.ReminderApp.import_ledger_copies(owner,invoice_ids=[])
+        pick.assert_not_called()
+        self.assertEqual(result['remaining'],0)
+        self.assertEqual(len(self.app.ledger_invoice_copies_needed()),1)
+
     def test_known_different_invoice_number_is_blocked_before_preview(self):
         row = self.save_ledger_invoice()
         before = self.history(row)

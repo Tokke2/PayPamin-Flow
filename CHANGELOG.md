@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.52
+
+- Appen efterfrågar båda underlagen: aktuell komplett kundreskontra först och PDF-kopior av fakturorna därefter. Företagsguiden och fredagspåminnelsen förklarar båda stegen.
+- Reskontrakvittot visar vilka fakturor som saknar en tillgänglig original-PDF och har en direkt knapp för att välja flera fakturakopior. Redan tillgängliga kopior efterfrågas inte igen; komplettering kan göras senare via Arkiv.
+- Fakturakopior kopplas endast till befintliga reskontrafakturor via den granskade originalimporten, även för redan betalda fakturor. Belopp, valuta, betalt och påminnelsehistorik skyddas. Okända eller otydliga fakturanummer skapar inte nya fakturor i detta flöde.
+
 ## 0.7.51
 
 - Mallritning inspirerad av InvoiceBundles fältbaserade arbetsflöde: tydlig färg per fält, märkta läsrutor och en fältlista med avläst text, Markera och Ta bort ruta. Samma presentation i betalningsmatchning och betalningsmallarnas editor.

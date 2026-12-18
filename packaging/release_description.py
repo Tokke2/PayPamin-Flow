@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Tydligare mallritning med en färg per fält, fältnamn på läsrutorna och en fältlista med avläst text samt Markera/Ta bort ruta. Rita om för att justera eller rensa den aktuella betalningens rutor. Direkt zoom och bekräftad företagslokal inlärning behålls; ritning bokför ingen betalning.
+Importen efterfrågar både aktuell reskontra och fakturakopior. Efter reskontran visar kvittot saknade original-PDF:er och låter dig välja flera kopior, eller komplettera senare via Arkiv. Kopiorna granskas och kopplas till befintliga fakturor utan att skriva över belopp, betalstatus eller påminnelsehistorik.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.

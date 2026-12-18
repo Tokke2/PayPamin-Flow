@@ -1076,7 +1076,25 @@ def find_invoice_pdf_candidate(row, candidates):
 
 
 def company_import_instructions(name,folder):
-    return _('1. Exportera alla fakturor för {name} som PDF från ditt ekonomiprogram till importmappen nedan. Använd faktura-PDF:er, inte bara en reskontralista.\n2. Öppna mappen och kontrollera att den bara innehåller det här företagets fakturor.\n3. Byt till företaget om det inte är aktivt och välj Skanna importmapp. Endast aktivt företag importeras.\n\nImportmapp: {path}\n\nProfilen kopierar inte fakturor från andra företag. Fyll även i företagets avsändar- och betalningsuppgifter i Inställningar.',name=name,path=folder)
+    return _('Du behöver både aktuell kundreskontra och PDF-kopior av fakturorna för {name}.\n1. Exportera en komplett aktuell reskontra som PDF från ditt ekonomiprogram. Välj Arkiv → Importera reskontra och fakturakopior….\n2. Appen ber sedan om fakturakopior för de fakturor som saknar original. Välj PDF-filerna eller komplettera senare. Kopiorna kopplas till reskontrans fakturor utan att ändra belopp, betalstatus eller påminnelsehistorik.\n3. Lägg bara det här företagets fakturakopior i importmappen. Endast aktivt företag importeras.\n\nImportmapp: {path}\n\nProfilen kopierar inte fakturor från andra företag. Fyll även i företagets avsändar- och betalningsuppgifter i Inställningar.',name=name,path=folder)
+
+
+def ledger_invoice_copies_needed(invoice_numbers=None):
+    """Active-company ledger rows without an available linked original PDF.
+
+    File presence is not a new approval of its contents. The existing original
+    review still checks invoice identity before linking or sending a reminder.
+    """
+    keys=None if invoice_numbers is None else {normalize_invoice_number(n) for n in invoice_numbers}
+    with connect() as db:
+        rows=db.execute("SELECT * FROM invoices WHERE ignored=0 AND (coalesce(ledger_first_seen,'')<>'' OR coalesce(ledger_last_seen,'')<>'') ORDER BY invoice_no,id").fetchall()
+    needed=[]
+    for row in rows:
+        if keys is not None and normalize_invoice_number(row['invoice_no']) not in keys:continue
+        source=str(row['source'] or '').strip()
+        if source and Path(source).suffix.lower()=='.pdf' and Path(source).is_file():continue
+        needed.append(dict(row))
+    return needed
 
 
 def has_ledger_import_basis(row):
@@ -5472,7 +5490,8 @@ class ReminderApp(tk.Tk):
         file_menu.add_command(label=_('Säkerhetskopiera inställningar och påminnelser'),command=self.create_backup)
         file_menu.add_command(label=_('Återställ säkerhetskopia'),command=self.restore_backup)
         file_menu.add_command(label=_('Importera JSON-journal'),command=self.import_journal)
-        file_menu.add_command(label=_('Importera reskontralista'),command=self.import_ledger_list)
+        file_menu.add_command(label=_('Importera reskontra och fakturakopior…'),command=self.import_ledger_list)
+        file_menu.add_command(label=_('Komplettera fakturakopior…'),command=self.import_ledger_copies)
         file_menu.add_command(label=_('Exportera reskontra'),command=self.export_ledger)
         file_menu.add_command(label=_('Skriv ut reskontra…'),command=self.print_ledger)
         file_menu.add_command(label=_('Öppna exportmapp'),command=self.open_export_folder)
@@ -7351,6 +7370,28 @@ class ReminderApp(tk.Tk):
         if archived_pdfs:
             summary+='\n'+_('Arkiverade faktura-PDF:er (ÅÅÅÅ/MM): {archived}',archived=archived_pdfs)
         ttk.Label(form,text=summary,style='Sub.TLabel',justify='left',wraplength=840).pack(anchor='w',pady=(0,12))
+        requested_numbers=[entry.invoice_no for entry in report.entries]
+        originals=tk.StringVar(master=win)
+        def update_originals():
+            missing=ledger_invoice_copies_needed(requested_numbers)
+            if missing:
+                numbers=', '.join(r['invoice_no'] for r in missing[:12])
+                if len(missing)>12:numbers+='…'
+                originals.set(_('Steg 2 av 2: Välj PDF-kopior av fakturorna. {count} saknar tillgängligt original: {numbers}.\nReskontran är sparad. Kopiorna kompletterar befintliga fakturor; de bokas inte en gång till.',count=len(missing),numbers=numbers))
+            else:originals.set(_('Reskontran är sparad. Inga fler fakturakopior efterfrågas för detta urval.'))
+            return missing
+        update_originals()
+        ttk.Label(form,textvariable=originals,wraplength=840,justify='left',style='BodyBold.TLabel').pack(fill='x',pady=(0,10))
+        def choose_copies():
+            ids=[r['id'] for r in ledger_invoice_copies_needed(requested_numbers)]
+            win.grab_release()
+            try:ReminderApp.import_ledger_copies(self,invoice_ids=ids,parent=win)
+            except Exception as exc:
+                logger.exception('Could not complete invoice copies from ledger receipt')
+                messagebox.showerror(_('Fakturakopior'),str(exc),parent=win)
+            finally:
+                if ui_is_alive(win):
+                    update_originals();win.grab_set()
         body=ttk.Frame(form);body.pack(fill='both',expand=True)
         receipt_palette=window_palette(self)
         text=tk.Text(
@@ -7365,8 +7406,11 @@ class ReminderApp(tk.Tk):
         text.pack(side='left',fill='both',expand=True);scroll.pack(side='right',fill='y')
         text.insert('1.0',ledger_receipt_text(report,actual_plan));text.configure(state='disabled')
         buttons=ttk.Frame(form);buttons.pack(fill='x',pady=(12,0))
-        ttk.Button(buttons,text=_('Visa historik / arkiverade / betalda'),command=lambda:self.show_ledger_history(win),style='Accent.TButton').pack(side='left')
-        ttk.Button(buttons,text=_('Stäng'),command=win.destroy).pack(side='right')
+        win._copy_status=originals
+        win._copy_button=ttk.Button(buttons,text=_('Välj fakturakopior (PDF)…'),command=choose_copies,style='Accent.TButton')
+        history_button=ttk.Button(buttons,text=_('Visa historik / arkiverade / betalda'),command=lambda:self.show_ledger_history(win))
+        close_button=ttk.Button(buttons,text=_('Stäng'),command=win.destroy)
+        ResponsiveActions(buttons,(win._copy_button,history_button,close_button),ttk.Frame,gap=8,row_gap=6)
         self._finalize_window_actions(form)
         win.grab_set()
         log_activity('ledger','receipt_shown','completed',source=source_name,paid=result.marked_paid,payment_updates=result.payment_updates,commit=commit)
@@ -7375,7 +7419,7 @@ class ReminderApp(tk.Tk):
     def import_ledger_list(self):
         """Import a complete ledger and reconcile paid invoices automatically after validation."""
         path=filedialog.askopenfilename(
-            title=_('Välj reskontralista'),initialdir=str(IMPORT_DIR),filetypes=[('PDF','*.pdf')],
+            title=_('Steg 1 av 2: Välj aktuell reskontra (PDF)'),parent=self,initialdir=str(IMPORT_DIR),filetypes=[('PDF','*.pdf')],
         )
         if not path:return None
         source_name=Path(path).name
@@ -7429,7 +7473,7 @@ class ReminderApp(tk.Tk):
             set_setting('ledger_last_friday_prompt',today.isoformat())
             if messagebox.askyesno(
                 _('Veckans reskontralista'),
-                _('Det är fredag. Hämta en aktuell kundreskontralista från Fortnox och importera den för att uppdatera fakturor och betalstatus.\n\nVill du välja listan nu?'),
+                _('Det är fredag. Hämta en komplett aktuell kundreskontra från Fortnox och PDF-kopior av nya fakturor. Importera först reskontran; appen ber sedan om de fakturakopior som saknas.\n\nVill du välja reskontran nu?'),
                 parent=self,
             ):self.import_ledger_list()
             return True
@@ -7532,15 +7576,45 @@ class ReminderApp(tk.Tk):
             self.refresh()
             messagebox.showinfo(_('Skanning klar'),_('Importerade: {imported}\nNya fakturor: {new}\nUppdaterade fakturor: {updated}\nDubbletter som inte importerades: {duplicates}\nBetalda som hoppades över: {paid}\nAvbrutna: {skipped}\nFel: {failed}',imported=imported,new=imported-updated,updated=updated,duplicates=duplicates,paid=paid_skipped,skipped=skipped,failed=failed),parent=self)
 
-    def import_original_invoice(self):
+    def import_ledger_copies(self,invoice_ids=None,parent=None):
+        """Offer both parts of the import; only enrich existing ledger rows."""
+        parent=parent or self
+        allowed=None if invoice_ids is None else set(invoice_ids)
+        needed=[r for r in ledger_invoice_copies_needed() if allowed is None or r['id'] in allowed]
+        if not needed:
+            messagebox.showinfo(_('Fakturakopior'),_('Inga fakturakopior saknas i urvalet. Om du inte har importerat reskontran ännu: välj Arkiv → Importera reskontra och fakturakopior… först.'),parent=parent)
+            return dict(linked=0,remaining=0,unmatched=0,failed=0)
+        paths=filedialog.askopenfilenames(parent=parent,title=_('Steg 2 av 2: Välj PDF-kopior av fakturorna (flera kan väljas)'),initialdir=str(IMPORT_DIR),filetypes=[('PDF','*.pdf')])
+        if not paths:return None
+        linked=unmatched=failed=0
+        for path in dict.fromkeys(paths):
+            try:
+                candidates=read_invoice_candidates(path)
+                numbers={normalize_invoice_number((guess or {}).get('invoice_no')) for section,guess,candidate_hash in candidates}
+                current=[r for r in ledger_invoice_copies_needed() if (allowed is None or r['id'] in allowed) and normalize_invoice_number(r['invoice_no']) in numbers]
+                if not current:
+                    unmatched+=1
+                    logger.info('Invoice copy has no matching missing ledger row: file=%s',Path(path).name)
+                    continue
+                for row in current:
+                    if ReminderApp.import_original_invoice(self,row=row,path=path,candidates=candidates):linked+=1
+            except Exception:
+                failed+=1
+                logger.exception('Could not process invoice copy: file=%s',Path(path).name)
+        remaining=sum(allowed is None or r['id'] in allowed for r in ledger_invoice_copies_needed())
+        self.refresh()
+        messagebox.showinfo(_('Fakturakopior'),_('Kopplade fakturakopior: {linked}\nSaknar fortfarande kopia: {remaining}\nFiler utan matchande faktura i reskontran: {unmatched}\nFiler med läsfel: {failed}\n\nInga nya fakturor skapades. Komplettera senare via Arkiv → Komplettera fakturakopior…. Oklart fakturanummer kan kopplas via vald faktura → Importera originalfaktura.',linked=linked,remaining=remaining,unmatched=unmatched,failed=failed),parent=parent)
+        return dict(linked=linked,remaining=remaining,unmatched=unmatched,failed=failed)
+
+    def import_original_invoice(self,*,row=None,path=None,candidates=None):
         """Enrich one existing invoice row from its reviewed original invoice PDF."""
 
-        row=self.selected()
+        if row is None:row=self.selected()
         if row is None:return None
-        path=filedialog.askopenfilename(title=_('Välj originalfaktura-PDF'),initialdir=str(IMPORT_DIR),filetypes=[('PDF','*.pdf')])
+        if path is None:path=filedialog.askopenfilename(title=_('Välj originalfaktura-PDF'),initialdir=str(IMPORT_DIR),filetypes=[('PDF','*.pdf')])
         if not path:return None
         try:
-            candidates=read_invoice_candidates(path)
+            if candidates is None:candidates=read_invoice_candidates(path)
             candidate=find_invoice_pdf_candidate(row,candidates)
             if candidate is None and len(candidates)==1 and not str((candidates[0][1] or {}).get('invoice_no') or '').strip():
                 # A single invoice with an unreadable number may be corrected in
