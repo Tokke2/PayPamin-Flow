@@ -122,6 +122,11 @@ def _learned_rect(page,words):
     bottom=max(word[3] for word in words);top=min(word[1] for word in words)
     same_line=[word for line in _lines(page) for word in line if word[1]<bottom and word[3]>top]
     if same_line and right>=max(word[2] for word in same_line)-.1:
+        # Use the stable label boundary too: right-aligned amounts/numbers
+        # grow to the left. Keeping the old value's x0 could miss leading words.
+        left=min(word[0] for word in words)
+        preceding=[word[2] for word in same_line if word[2]<left-.1]
+        if preceding:area[0]=min(area[0],(max(preceding)+.5)/page.rect.width)
         area[2]=1.0
     return area
 

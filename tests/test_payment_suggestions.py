@@ -46,6 +46,23 @@ class PaymentSuggestionTests(unittest.TestCase):
         self.assertEqual(values,dict(reference='123456789',amount='1234567,89 SEK',date='2027-01-20',payer='A much longer customer name AB',recipient='Another account',transaction_id='TX-123456789',currency='SEK'))
         self.assertEqual(len(restarted.load(match[0])[1]['zones']),7)
 
+    def test_right_aligned_values_growing_left_are_read_in_full(self):
+        def aligned(reference,amount):
+            doc=fitz.open();page=doc.new_page(width=600,height=800)
+            page.insert_text((30,40),'Example payment heading')
+            for y,label,value in ((100,'Referens',reference),(140,'Belopp',amount),(180,'Datum','2026-11-25')):
+                page.insert_text((30,y),label)
+                page.insert_text((400-fitz.get_text_length(value,fontsize=11),y),value)
+            return doc
+        with aligned('6585','1250,00 SEK') as doc:
+            doc.save(self.path);rows=suggest_document(doc)
+        self.assertTrue(learn_confirmed_matches(self.store,self.path,rows))
+        with aligned('123456789','1234567,89 SEK') as doc:
+            match=self.store.match(doc)
+        self.assertIsNotNone(match)
+        self.assertEqual(match[1][0]['values']['reference'],'123456789')
+        self.assertEqual(match[1][0]['values']['amount'],'1234567,89 SEK')
+
     def test_marked_optional_unlabelled_fields_are_learned_and_verified_too(self):
         from test_payment_templates import rectangle
         values=dict(reference='6585',amount='1250,00',date='2026-11-25',payer='Marked payer',recipient='Account A',transaction_id='TX-1',currency='SEK')
