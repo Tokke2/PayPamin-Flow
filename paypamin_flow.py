@@ -7369,7 +7369,8 @@ class ReminderApp(tk.Tk):
         summary=_('Lista per {date} · {source}\nNya fakturor: {new} · Befintliga: {existing} · Betalmarkerade: {paid} · Uppdaterade betalbelopp: {updated}\nBuild: {commit}',date=report.list_date,source=source_name,new=result.imported,existing=result.existing,paid=result.marked_paid,updated=result.payment_updates,commit=commit)
         if archived_pdfs:
             summary+='\n'+_('Arkiverade faktura-PDF:er (ÅÅÅÅ/MM): {archived}',archived=archived_pdfs)
-        ttk.Label(form,text=summary,style='Sub.TLabel',justify='left',wraplength=840).pack(anchor='w',pady=(0,12))
+        summary_label=ttk.Label(form,text=summary,style='Sub.TLabel',justify='left',wraplength=840)
+        summary_label.pack(anchor='w',pady=(0,12))
         requested_numbers=[entry.invoice_no for entry in report.entries]
         originals=tk.StringVar(master=win)
         def update_originals():
@@ -7381,7 +7382,12 @@ class ReminderApp(tk.Tk):
             else:originals.set(_('Reskontran är sparad. Inga fler fakturakopior efterfrågas för detta urval.'))
             return missing
         update_originals()
-        ttk.Label(form,textvariable=originals,wraplength=840,justify='left',style='BodyBold.TLabel').pack(fill='x',pady=(0,10))
+        copies_label=ttk.Label(form,textvariable=originals,wraplength=840,justify='left',style='BodyBold.TLabel')
+        copies_label.pack(fill='x',pady=(0,10))
+        def wrap_labels(event):
+            width=max(180,event.width)
+            summary_label.configure(wraplength=width);copies_label.configure(wraplength=width)
+        form.bind('<Configure>',wrap_labels,add='+')
         def choose_copies():
             ids=[r['id'] for r in ledger_invoice_copies_needed(requested_numbers)]
             win.grab_release()
@@ -7405,7 +7411,9 @@ class ReminderApp(tk.Tk):
         text.configure(yscrollcommand=scroll.set)
         text.pack(side='left',fill='both',expand=True);scroll.pack(side='right',fill='y')
         text.insert('1.0',ledger_receipt_text(report,actual_plan));text.configure(state='disabled')
-        buttons=ttk.Frame(form);buttons.pack(fill='x',pady=(12,0))
+        # Reserve the footer before the expanding Text requests its space.
+        # Otherwise Tk can clip all actions at normal desktop font sizes.
+        buttons=ttk.Frame(form);buttons.pack(side='bottom',before=body,fill='x',pady=(12,0))
         win._copy_status=originals
         win._copy_button=ttk.Button(buttons,text=_('Välj fakturakopior (PDF)…'),command=choose_copies,style='Accent.TButton')
         history_button=ttk.Button(buttons,text=_('Visa historik / arkiverade / betalda'),command=lambda:self.show_ledger_history(win))
