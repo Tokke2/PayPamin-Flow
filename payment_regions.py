@@ -24,6 +24,7 @@ class PaymentRegionPicker:
         host=controls_parent if controls_parent is not None else self.frame
         self.field=tk.StringVar(master=parent,value='reference')
         self.field_labels=dict(reference='Fakturanr',amount='Inbetalt belopp',date='Betalningsdatum',
+                               payer='Betalare',recipient='Mottagare / konto',transaction_id='Transaktions-ID',currency='Valuta',
                                skip='Hoppa över rad',file_ignore='Ignorera fil: kännetecken')
         self.read_values={}
         self.field_list=RegionFieldList(host,self.field_labels,translate,self.select_field,self.remove_field)
@@ -124,7 +125,7 @@ class PaymentRegionPicker:
             self.field_list.set_value(field,text[:160]+('…' if len(text)>160 else ''))
 
     def changed_zones(self,field='',value=''):
-        if value.strip() and field in ('reference','amount','date'):self.read_values[field]=value
+        if value.strip() and field in ('reference','amount','date','payer','recipient','transaction_id','currency'):self.read_values[field]=value
         self.draw_zones();self.refresh_previews()
         if not any(z['field']=='file_ignore' for z in self.zones):self.ignore_similar.set(False)
         self.on_change(field,value,list(self.zones))

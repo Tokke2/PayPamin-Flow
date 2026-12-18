@@ -14,6 +14,9 @@ DEFAULT_LANGUAGE = "sv"
 _current_language = DEFAULT_LANGUAGE
 
 _ENGLISH = {
+    "Appen lär sig läsraderna när du bekräftar matchningen och hela filen är granskad. Redan säkert avlästa fält behöver inte markeras igen.": "The app learns reading rows after you confirm the match and the whole file has been reviewed. Fields already read reliably do not need to be marked again.",
+    "Inlärd läsning: appen har fyllt i uppgifterna och visar de sparade läsrutorna. Kontrollera och bekräfta kopplingen.": "Learned reading: the app filled in the values and shows the saved reading boxes. Check and confirm the link.",
+    "Appen lärde sig läsraderna för: {fields}. Uppgifterna fylls i nästa gång samma layout känns igen; fakturakopplingen måste fortfarande bekräftas.": "The app learned reading rows for: {fields}. Values are filled in next time this layout is recognized; the invoice link still requires confirmation.",
     "Åtgärd": "Action",
     "Ta bort sidan ur importerad kopia": "Remove page from imported copy",
     "Sidor i originalfilen": "Pages in source file",

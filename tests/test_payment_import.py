@@ -86,6 +86,18 @@ class PaymentImportTests(unittest.TestCase):
         self.assertEqual(len(import_payment_pdf(self.path,self.store,review)),2)
         review.assert_not_called()
 
+    def test_reused_reading_exposes_saved_field_rows_without_reopening_the_editor(self):
+        self.store.learn(self.identity,self.doc)
+        review=Mock(side_effect=AssertionError('Known layout must reuse confirmed field locations'))
+        rows=import_payment_pdf(self.path,self.store,review)
+        self.assertTrue(all(row['learned_reading'] for row in rows))
+        self.assertEqual(len(rows[0]['reading_zones']),3)
+        self.assertEqual({z['field'] for z in rows[0]['reading_zones']},{'reference','amount','date'})
+        self.assertTrue(all(z.get('record',0)==1 for z in rows[1]['reading_zones']))
+        rows[0]['reading_zones'][0]['rect'][0]=0
+        self.assertNotEqual(self.store.load(self.identity)[1]['zones'][0]['rect'][0],0)
+        review.assert_not_called()
+
     def test_unknown_reference_or_missing_amount_forces_review_despite_known_layout(self):
         self.store.learn(self.identity,self.doc)
         for kwargs in ({'reference':'ABC-12'},{'amount':''},{'amount':'not-an-amount'},{'amount':'-100,00'},{'amount':'0,00'},{'payment_date':''},{'payment_date':'2026-02-30'},{'payment_date':'25/11/2026'}):

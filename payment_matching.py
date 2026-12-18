@@ -44,6 +44,7 @@ def payment_values(row):
     unit=suffix.group().upper() if suffix else ''
     if unit=='KR':unit='SEK'
     currency=str(values.get('currency','')).strip().upper() or unit or 'SEK'
+    if currency=='KR':currency='SEK'
     if not re.fullmatch('[A-Z]{3}',currency) or (unit and unit!=currency):
         raise PaymentMatchError(_('Betalningens valuta är oklar.'))
     amount=cents(re.sub(r'[A-Za-z \u00a0\u202f]','',raw).replace(',','.'))

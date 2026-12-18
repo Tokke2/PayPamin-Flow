@@ -1118,6 +1118,50 @@ class RealTkAccessibilityTests(unittest.TestCase):
             with connect() as db:self.assertEqual(db.execute('SELECT paid FROM invoices').fetchone()[0],0)
             window.destroy()
 
+    def test_learned_payment_rows_and_optional_fields_are_visible_without_reentry_or_booking(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import Mock
+        from payment_match_ui import PaymentMatchDialog
+        from payment_matching import PaymentMatcher
+        from payment_templates import TemplateStore
+        from payment_import import import_payment_pdf
+        from payment_suggestions import suggest_document,learn_confirmed_matches
+        from test_payment_matching import match_factory,add_invoice,DIGEST
+        from test_payment_suggestions import complete_payment_doc
+        from i18n import _,set_language
+        set_language('sv')
+        with tempfile.TemporaryDirectory() as folder:
+            connect=match_factory(Path(folder)/'match.sqlite');add_invoice(connect)
+            store=TemplateStore(connect,seed_defaults=False)
+            first=Path(folder)/'Transaktioner_first.pdf'
+            with complete_payment_doc() as doc:
+                doc.save(first);approved=suggest_document(doc)
+            self.assertTrue(learn_confirmed_matches(store,first,approved))
+            source=Path(folder)/'Transaktioner_next.pdf'
+            with complete_payment_doc(payer='Another longer payer AB',transaction_id='TX-NEXT') as doc:doc.save(source)
+            row=import_payment_pdf(source,store,Mock(side_effect=AssertionError('Known fields must not be requested again')))[0]
+            window=self.track(tk.Toplevel(self.root));window.geometry('1100x750')
+            dialog=PaymentMatchDialog(window,PaymentMatcher(connect),row,DIGEST,source,'Example',_,
+                table_features=Mock(),open_path=Mock(),source_unchanged=lambda:True)
+            window.update();dialog.region_picker.render()
+            picker=dialog.region_picker
+            self.assertEqual(len(picker.zones),7)
+            self.assertIn('Inlärd läsning',dialog.learning_label.cget('text'))
+            self.assertEqual(picker.field_list.values['payer'].get(),'Another longer payer AB')
+            self.assertEqual(picker.field_list.values['transaction_id'].get(),'TX-NEXT')
+            self.assertEqual(dialog.draft_row()['values']['payer'],'Another longer payer AB')
+            self.assertEqual(len(picker.canvas.find_withtag('zone-area')),7)
+            dialog.region_changed('payer','Confirmed payer',picker.zones)
+            dialog.region_changed('recipient','New account',picker.zones)
+            dialog.region_changed('transaction_id','TX-CORRECTED',picker.zones)
+            self.assertIn('Confirmed payer',dialog.payer_label.cget('text'))
+            self.assertEqual(dialog.draft_row()['values']['recipient'],'New account')
+            self.assertEqual(dialog.draft_row()['values']['transaction_id'],'TX-CORRECTED')
+            self.assertEqual(row['values']['transaction_id'],'TX-NEXT')
+            with connect() as db:self.assertEqual(db.execute('SELECT paid FROM invoices').fetchone()[0],0)
+            window.destroy()
+
     def test_invoice_style_field_rows_labelled_regions_redraw_and_remove_safely(self):
         import tempfile
         from pathlib import Path

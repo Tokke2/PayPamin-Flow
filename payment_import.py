@@ -128,5 +128,10 @@ def import_payment_pdf(path, store, review):
         else:
             match = store.match(document)
     if match is not None:
+        from copy import deepcopy
+        layout=store.load(match[0])[1]
+        for row in match[1]:
+            row['learned_reading']=True
+            row['reading_zones']=deepcopy([zone for zone in layout['zones'] if zone['page']==row['page'] and zone.get('record',0)==row.get('record',0) and zone['field']!='ignore'])
         return match[1]
     return review(path)

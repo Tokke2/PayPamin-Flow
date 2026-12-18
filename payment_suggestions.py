@@ -11,11 +11,16 @@ import json
 from payment_import import readable_amount, readable_date, reference_kind, confirmed_reading
 from payment_templates import validate_layout
 
+OPTIONAL_FIELDS=('payer','recipient','transaction_id','currency')
+
 LABELS={
     'payer':(('betalare',),('avsändare',),('kund',),('payer',)),
     'amount':(('belopp',),('inbetalt','belopp'),('amount',)),
     'date':(('datum',),('betalningsdatum',),('bokföringsdatum',),('date',)),
     'reference':(('referens',),('betalningsreferens',),('meddelande',),('reference',)),
+    'recipient':(('mottagare',),('mottagarkonto',),('recipient',),('account',)),
+    'transaction_id':(('transaktions-id',),('transaktionsid',),('transaction','id'),('transaction-id',)),
+    'currency':(('valuta',),('currency',)),
 }
 
 
@@ -83,7 +88,7 @@ def suggest_document(document):
             if status=='fortnox' and (not readable_amount(raw_amount) or not readable_date(day)):
                 status='review'
             rows.append(dict(page=index,record=record,status=status,
-                values=dict(reference=reference,amount=raw_amount,date=day,**({'payer':_text(fields['payer'][0])} if len(fields['payer'])==1 else {})),simple_review=True))
+                values=dict(reference=reference,amount=raw_amount,date=day,**{field:_text(fields[field][0]) for field in OPTIONAL_FIELDS if len(fields[field])==1 and _text(fields[field][0]).strip()}),simple_review=True))
     return rows
 
 
@@ -103,6 +108,26 @@ def _rect(page,words):
     # Use the whole selected words, with a small tolerance and page bounds.
     area=(area+(-.5,-.5,.5,.5)) & page.rect
     return [area.x0/page.rect.width,area.y0/page.rect.height,area.x1/page.rect.width,area.y1/page.rect.height]
+
+
+def _learned_rect(page,words):
+    """Learn the labelled value's row, not the old string's character count.
+
+    Extend right only if these are the last words on that horizontal line.
+    A selected invoice token before a customer number must stay narrow.
+    Manual rectangles are never widened.
+    """
+    area=_rect(page,words)
+    right=max(word[2] for word in words)
+    bottom=max(word[3] for word in words);top=min(word[1] for word in words)
+    same_line=[word for line in _lines(page) for word in line if word[1]<bottom and word[3]>top]
+    if same_line and right>=max(word[2] for word in same_line)-.1:
+        area[2]=1.0
+    return area
+
+
+def _same_text(first,second):
+    return ' '.join(str(first or '').split())==' '.join(str(second or '').split())
 
 
 def learn_confirmed_matches(store,path,rows):
@@ -133,9 +158,11 @@ def learn_confirmed_matches(store,path,rows):
             reference=str(row['values'].get('reference','')).strip()
             if reference_kind(reference)!=('ignored' if row['status']=='ignored' else 'fortnox'):return False
             marked=validate_layout(dict(format=1,zones=row.get('reading_zones',[]),ignored_pages=[]))['zones']
-            if any(z['page']!=row['page'] or z.get('record',0)!=row.get('record',0) or z['field'] not in ('reference','amount','date') for z in marked):return False
+            if any(z['page']!=row['page'] or z.get('record',0)!=row.get('record',0) or z['field'] not in ('reference','amount','date')+OPTIONAL_FIELDS for z in marked):return False
             selected={z['field']:z for z in marked}
-            for field in ('reference','amount','date'):
+            if any(field in selected and not str(row['values'].get(field,'')).strip() for field in OPTIONAL_FIELDS):return False
+            fields_to_learn=('reference','amount','date')+tuple(field for field in OPTIONAL_FIELDS if str(row['values'].get(field,'')).strip() or field in selected)
+            for field in fields_to_learn:
                 if field in selected:
                     zones.append(selected[field]);continue
                 if page.rotation:return False  # unmarked rotated fields need review
@@ -145,6 +172,12 @@ def learn_confirmed_matches(store,path,rows):
                     choices=[words for words in choices if words]
                 elif field=='date':
                     choices=[words for words in fields['date'] if _text(words)==row['values'].get('date','') and readable_date(_text(words))]
+                elif field in OPTIONAL_FIELDS:
+                    choices=[words for words in fields[field] if _same_text(_text(words),row['values'].get(field,''))]
+                    if field=='currency' and not choices and not fields['currency']:
+                        # A currency printed with the amount is bank evidence too.
+                        normalize=lambda text: 'SEK' if str(text).strip().upper()=='KR' else str(text).strip().upper()
+                        choices=[[word] for words in fields['amount'] for word in words if normalize(word[4])==normalize(row['values'].get(field,''))]
                 else:
                     choices=[]
                     for words in fields['amount']:
@@ -155,7 +188,7 @@ def learn_confirmed_matches(store,path,rows):
                             if payment_values(candidate)['amount']==payment_values(row)['amount'] and payment_values(candidate)['currency']==payment_values(row)['currency']:
                                 choices.append(words)
                 if len(choices)!=1:return False
-                zones.append(dict(page=row['page'],record=row.get('record',0),field=field,rect=_rect(page,choices[0])))
+                zones.append(dict(page=row['page'],record=row.get('record',0),field=field,rect=_learned_rect(page,choices[0])))
         layout=validate_layout(dict(format=1,zones=zones,ignored_pages=[]))
         from payment_import import read_document, ready_to_reuse, document_signature
         extracted=read_document(document,layout)
@@ -165,6 +198,9 @@ def learn_confirmed_matches(store,path,rows):
             if actual['status']=='skipped' and approved['status']=='skipped':continue
             if actual['values'].get('reference')!=approved['values'].get('reference') or actual['values']['date']!=approved['values']['date']:
                 return False
+            if any(not _same_text(actual['values'].get(field,''),approved['values'].get(field,'')) for field in OPTIONAL_FIELDS if field!='currency'):return False
+            normalize_currency=lambda text:'SEK' if str(text or '').strip().upper()=='KR' else str(text or '').strip().upper()
+            if normalize_currency(actual['values'].get('currency'))!=normalize_currency(approved['values'].get('currency')):return False
             if actual['status']!=approved['status']:return False
             if actual['status']=='fortnox' and (payment_values(actual)['amount']!=payment_values(approved)['amount'] or payment_values(actual)['currency']!=payment_values(approved)['currency']):return False
         key=hashlib.sha256(json.dumps(layout,sort_keys=True).encode()).hexdigest()

@@ -19,11 +19,70 @@ def payment_doc(reference='6585 584',amount='1250,00 SEK',day='2026-11-25'):
     return doc
 
 
+def complete_payment_doc(reference='6585',amount='1250,00 SEK',day='2026-11-25',payer='A AB',recipient='Account A',transaction_id='TX-1',currency='SEK'):
+    doc=payment_doc(reference,amount,day)
+    for y,label,value in ((220,'Betalare',payer),(260,'Mottagare',recipient),(300,'Transaktions-ID',transaction_id),(340,'Valuta',currency)):
+        doc[0].insert_text((30,y),label);doc[0].insert_text((190,y),value)
+    return doc
+
+
 class PaymentSuggestionTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.store=TemplateStore(factory(Path(self.temp.name)/'company.sqlite'),seed_defaults=False)
         self.path=Path(self.temp.name)/'Transaktioner_test.pdf'
+
+    def test_confirmed_all_fields_reuse_changed_names_longer_numbers_and_bank_ids(self):
+        with complete_payment_doc() as doc:
+            doc.save(self.path);rows=suggest_document(doc)
+        self.assertEqual(rows[0]['values']['payer'],'A AB')
+        self.assertEqual(rows[0]['values']['transaction_id'],'TX-1')
+        self.assertTrue(learn_confirmed_matches(self.store,self.path,rows))
+        restarted=TemplateStore(self.store.connect,seed_defaults=False)
+        with complete_payment_doc(reference='123456789',amount='1234567,89 SEK',day='2027-01-20',payer='A much longer customer name AB',recipient='Another account',transaction_id='TX-123456789') as doc:
+            match=restarted.match(doc)
+        self.assertIsNotNone(match)
+        values=match[1][0]['values']
+        self.assertEqual(values,dict(reference='123456789',amount='1234567,89 SEK',date='2027-01-20',payer='A much longer customer name AB',recipient='Another account',transaction_id='TX-123456789',currency='SEK'))
+        self.assertEqual(len(restarted.load(match[0])[1]['zones']),7)
+
+    def test_marked_optional_unlabelled_fields_are_learned_and_verified_too(self):
+        from test_payment_templates import rectangle
+        values=dict(reference='6585',amount='1250,00',date='2026-11-25',payer='Marked payer',recipient='Account A',transaction_id='TX-1',currency='SEK')
+        with fitz.open() as doc:
+            page=doc.new_page(width=600,height=800)
+            page.insert_text((30,40),'Example bank static heading')
+            for index,text in enumerate(values.values()):page.insert_text((190,100+index*40),text)
+            row=dict(page=0,record=0,status='fortnox',simple_review=True,values=values)
+            row['reading_zones']=[dict(page=0,record=0,field=field,rect=rectangle(page,text)) for field,text in values.items()]
+            doc.save(self.path)
+        self.assertTrue(learn_confirmed_matches(self.store,self.path,[row]))
+        with fitz.open(self.path) as doc:self.assertEqual(self.store.match(doc)[1][0]['values'],values)
+        row['values']=dict(values,payer='Not on the bank document')
+        self.assertFalse(learn_confirmed_matches(self.store,self.path,[row]))
+
+    def test_optional_typed_values_without_evidence_or_ambiguous_locations_do_not_train(self):
+        with complete_payment_doc() as doc:
+            doc[0].insert_text((30,380),'Betalare')
+            doc[0].insert_text((190,380),'A AB')
+            doc.save(self.path);rows=suggest_document(doc)
+        rows[0]['values']['payer']='A AB'
+        self.assertFalse(learn_confirmed_matches(self.store,self.path,rows))
+        rows[0]['values']['payer']='Not on this page'
+        self.assertFalse(learn_confirmed_matches(self.store,self.path,rows))
+        self.assertEqual(self.store.list(),[])
+
+    def test_currency_can_be_learned_from_amount_unit_and_kr_is_sek(self):
+        from payment_matching import payment_values
+        with payment_doc(reference='6585',amount='1250,00 kr') as doc:
+            doc.save(self.path);rows=suggest_document(doc)
+        rows[0]['values']['currency']='kr'
+        self.assertEqual(payment_values(rows[0])['currency'],'SEK')
+        self.assertTrue(learn_confirmed_matches(self.store,self.path,rows))
+        with payment_doc(reference='7800',amount='3000,00 kr') as doc:
+            row=self.store.match(doc)[1][0]
+            self.assertEqual(row['values']['currency'],'kr')
+            self.assertEqual(payment_values(row)['currency'],'SEK')
 
     def test_unique_labelled_payer_is_preserved_without_user_reentry(self):
         with payment_doc() as doc:

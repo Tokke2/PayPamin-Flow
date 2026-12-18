@@ -95,7 +95,9 @@ class BaseTemplateTests(unittest.TestCase):
         # A uniquely recognized base needs no confirmation dialog.
         path.unlink();self.doc.save(path)
         review.reset_mock()
-        self.assertEqual(import_payment_pdf(path,store,review),read_document(self.doc,self.layout))
+        reused=import_payment_pdf(path,store,review)
+        self.assertEqual([{key:row[key] for key in ('page','record','values','status')} for row in reused],read_document(self.doc,self.layout))
+        self.assertTrue(all(row['learned_reading'] and row['reading_zones'] for row in reused))
         review.assert_not_called()
 
     def test_overlapping_confirmed_bases_still_require_review(self):

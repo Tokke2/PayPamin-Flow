@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock,patch
 
+from payment_import import import_payment_pdf as read_real_payment_pdf
 from payment_matching import PaymentMatcher,invoice_state
 from payment_templates import TemplateStore
 from payment_watch import ReadHistory
@@ -181,6 +182,35 @@ class PaymentAllocationFlowTests(unittest.TestCase):
         self.owner.payment_templates.assert_not_called()
         import fitz
         with fitz.open(self.path) as doc:self.assertIsNotNone(TemplateStore(self.app.connect).match(doc))
+
+    def test_match_teaches_all_rows_and_next_document_reuses_them_but_still_requires_approval(self):
+        import json
+        from test_payment_suggestions import complete_payment_doc
+        self.path.unlink()
+        with complete_payment_doc() as doc:doc.save(self.path)
+        self.read.side_effect=read_real_payment_pdf
+        seen=[]
+        def approve(owner,matcher,path,row,digest):
+            seen.append(copy.deepcopy(row))
+            return matcher.apply(row,digest,invoice_state(matcher.candidates(row)[0]))
+        self.dialog.side_effect=approve
+        self.scan()
+        self.assertEqual(self.paid(),1250)
+        with self.app.connect() as db:
+            db.execute("INSERT INTO invoices(customer,invoice_no,due_date,amount,currency,paid,created) VALUES('Other customer','7000','2026-12-01',2500,'SEK',0,'2026-11-25')")
+        self.path=self.root/'Transaktioner_next.pdf'
+        with complete_payment_doc(reference='7000',amount='2500,00 SEK',day='2026-11-26',payer='A longer new customer AB',transaction_id='TX-SECOND') as doc:doc.save(self.path)
+        self.scan()
+        self.assertEqual(self.dialog.call_count,2)
+        self.assertTrue(seen[1]['learned_reading'])
+        self.assertEqual(seen[1]['values']['payer'],'A longer new customer AB')
+        self.assertEqual(len(seen[1]['reading_zones']),7)
+        saved=json.loads((Path(self.app.DB_PATH).parent/'payment-register.json').read_text(encoding='utf-8'))
+        payloads=[item['payload'][0] for item in saved['documents']]
+        self.assertTrue(any(row['values'].get('transaction_id')=='TX-SECOND' for row in payloads))
+        self.assertEqual(len(saved['links']),2)
+        self.read.reset_mock();self.scan();self.read.assert_not_called()
+        self.assertEqual(self.dialog.call_count,2)
 
     def test_old_read_only_cache_cannot_hide_unallocated_payments(self):
         digest=self.app.file_sha256(self.path)

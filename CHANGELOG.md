@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.55
+
+- Fakturakoppling lär nu även in läsrader för betalare, mottagare/konto, transaktions-ID och valuta när de finns entydigt i bankunderlaget eller är uttryckligt markerade. Bekräftade värden jämförs med PDF-avläsningen innan någon läsmall sparas.
+- Automatiskt funna värden sist på en märkt rad lärs som läsområde, inte bara som det gamla värdets teckenlängd. Längre namn, fakturanummer och belopp kan därmed läsas i samma layout. Avgränsade fakturanummer framför andra nummer och manuellt ritade rutor breddas inte.
+- När en bekräftad layout återanvänds visas sparade läsrutor och avlästa värden i kopplingsdialogen. Du behöver inte markera om redan säkert lästa fält. Resultatet anger vilka uppgifter som lärdes in.
+- Företagsisolering, granskning av hela dokumentet, entydig layoutigenkänning och uttrycklig fakturakoppling behålls. Ändrad statisk layout, otydliga fält eller uppgifter utan PDF-stöd ger fortsatt granskning. Ritning eller återanvänd läsning bokför aldrig automatiskt en betalning.
+
 ## 0.7.54
 
 - Originalfakturaimporten, även via reskontrans fakturakopior, kan nu granska och markera bilagesidor. Appen skapar en fakturakopia utan valda sidor i aktivt företags `import/originalkopior/`; källfilen ändras aldrig. Avläsning och koppling använder den rensade kopian.

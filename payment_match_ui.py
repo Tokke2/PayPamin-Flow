@@ -55,7 +55,8 @@ class PaymentMatchDialog:
         label(body,translate('Aktivt företag: {name}',name=company),style='Heading.TLabel')
         self.bank_label=label(body,translate('Underlag: {file} · sida {page} · Referens: {reference}',file=self.source.name,page=row['page']+1,reference=self.bank_reference or '—'))
         payer=str(row.get('values',{}).get('payer','')).strip()
-        if payer:label(body,translate('Avläst kund / betalare: {payer}',payer=payer))
+        self.payer_label=label(body,translate('Avläst kund / betalare: {payer}',payer=payer or '—'))
+        self.learning_label=label(body,translate('Inlärd läsning: appen har fyllt i uppgifterna och visar de sparade läsrutorna. Kontrollera och bekräfta kopplingen.') if row.get('learned_reading') else translate('Appen lär sig läsraderna när du bekräftar matchningen och hela filen är granskad. Redan säkert avlästa fält behöver inte markeras igen.'))
         self.picker_controls=ttk.LabelFrame(body,text=translate('1. Visa och markera i PDF'),padding=6)
         self.picker_controls.pack(fill='x',pady=6)
         self.regions_host=self.preview_panel
@@ -109,6 +110,10 @@ class PaymentMatchDialog:
             self.reload()
         elif field=='amount' and value.strip():self.amount.set(value)
         elif field=='date' and value.strip():self.day.set(value)
+        elif field=='currency' and value.strip():self.currency.set(value)
+        elif field in ('payer','recipient','transaction_id') and value.strip():
+            self.row['values'][field]=value.strip()
+            if field=='payer':self.payer_label.configure(text=self._('Avläst kund / betalare: {payer}',payer=value.strip()))
 
     def draft_row(self):
         row=deepcopy(self.row)

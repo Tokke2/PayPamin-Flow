@@ -3511,7 +3511,12 @@ class ReminderApp(tk.Tk):
                             try:
                                 from payment_suggestions import learn_confirmed_matches
                                 learned=learn_confirmed_matches(store,path,rows)
-                                reports.append(_('Appen lärde sig läsningen från din fakturakoppling.') if learned else _('Kopplingen sparades. Otydliga fält gör att appen frågar igen nästa gång.'))
+                                if learned:
+                                    labels=dict(reference='Fakturanr',amount='Inbetalt belopp',date='Betalningsdatum',payer='Betalare',recipient='Mottagare / konto',transaction_id='Transaktions-ID',currency='Valuta',skip='Hoppa över rad')
+                                    learned_fields={field for item in rows for field,value in item.get('values',{}).items() if str(value or '').strip() and field in labels and item['status']!='skipped'}
+                                    if any(item['status']=='skipped' for item in rows):learned_fields.add('skip')
+                                    reports.append(_('Appen lärde sig läsraderna för: {fields}. Uppgifterna fylls i nästa gång samma layout känns igen; fakturakopplingen måste fortfarande bekräftas.',fields=', '.join(_(label) for field,label in labels.items() if field in learned_fields)))
+                                else:reports.append(_('Kopplingen sparades. Otydliga fält gör att appen frågar igen nästa gång.'))
                             except Exception:
                                 logger.exception('Payment saved, but invoice-link learning failed')
                                 reports.append(_('Kopplingen sparades, men inlärningen misslyckades. Appen frågar igen.'))

@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Markera bilagesidor vid originalfakturaimport. Appen skapar en importerad fakturakopia utan dem och lämnar källfilen orörd. Välj Kom ihåg bilagesidorna för företagsspecifika förslag på identiskt sidinnehåll; bekräftelse krävs varje gång. Avbryt lär inte in något och tar bort den oanvända kopian. Reskontrans belopp, betalningar och historik skyddas.
+Matchningen lär sig läsrader för fakturanummer, belopp, datum samt tillgängliga uppgifter om betalare, mottagare/konto, transaktions-ID och valuta efter bekräftad granskning. Samma layout fylls i nästa gång och sparade rutor visas i PDF:en. Längre värden sist på samma märkta rad kan återanvändas utan ommarkering. Otydliga fält och ändrad layout kräver fortsatt granskning; betalning kräver alltid bekräftad fakturakoppling.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.
