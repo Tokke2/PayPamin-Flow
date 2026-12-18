@@ -962,7 +962,10 @@ class RealTkAccessibilityTests(unittest.TestCase):
             dialog=PaymentMatchDialog(window,PaymentMatcher(connect),bank_row(),DIGEST,source,'Example',_,
                 table_features=Mock(),open_path=Mock(),source_unchanged=lambda:True)
             for width,height in ((1200,800),(940,650)):
-                window.geometry(f'{width}x{height}+5+5');window.lift();window.update()
+                window.geometry(f'{width}x{height}+5+5');window.update()
+                # Map first, then focus/raise. Aqua can ignore lift() on an
+                # unmapped window and leave the shared root over the controls.
+                window.focus_force();window.lift();window.update()
                 canvas=dialog.region_picker.canvas
                 self.assertLess(dialog.preview_panel.winfo_rootx(),dialog.controls_panel.winfo_rootx())
                 self.assertGreater(canvas.winfo_width(),300)
