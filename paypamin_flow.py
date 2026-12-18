@@ -7385,7 +7385,7 @@ class ReminderApp(tk.Tk):
         copies_label=ttk.Label(form,textvariable=originals,wraplength=840,justify='left',style='BodyBold.TLabel')
         copies_label.pack(fill='x',pady=(0,10))
         def wrap_labels(event):
-            width=max(180,event.width)
+            width=max(180,event.width-36)
             summary_label.configure(wraplength=width);copies_label.configure(wraplength=width)
         form.bind('<Configure>',wrap_labels,add='+')
         def choose_copies():
