@@ -676,19 +676,11 @@ class RealTkAccessibilityTests(unittest.TestCase):
                 window.title(title);return window
             owner=SimpleNamespace(winfo_children=lambda:[],_new_toplevel=new_window,_px=lambda n:n,
                                   _prepare_modal_toplevel=Mock(),_single_instance=None,state=lambda:'normal',refresh=Mock())
-            owner._set_window_icon=Mock();owner._finalize_window_actions=Mock()
-            owner._finalize_toplevel=lambda w,_from_idle=False:app.ReminderApp._finalize_toplevel(owner,w,_from_idle=_from_idle)
-            owner._prepare_modal_toplevel=lambda w:app.ReminderApp._prepare_modal_toplevel(owner,w)
             owner.payment_templates=Mock(side_effect=AssertionError('Normal intake must not open the zone editor'))
             def confirm(window):
                 self.assertTrue(owner._payment_import_running)
                 self.assertTrue(app.ReminderApp._company_switch_blocked(owner))
-                window.update()
-                self.assertEqual(window.winfo_height(),752)
-                owner._finalize_toplevel(window,_from_idle=True);window.update()
-                self.assertEqual(window.winfo_height(),752)
                 dialog=window._payment_match_dialog
-                self.assertGreater(dialog.region_picker.canvas.winfo_height(),600)
                 self.assertEqual(dialog.day.get(),'2026-11-25')
                 self.assertIsNotNone(dialog.expected)
                 dialog.confirm()
@@ -869,6 +861,44 @@ class RealTkAccessibilityTests(unittest.TestCase):
             window.destroy()
             self.assertTrue(document.is_closed)
             self.assertIsNone(picker.job)
+
+    def test_payment_modal_finalization_keeps_real_preview_at_work_area_height(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import Mock,patch
+        from payment_match_ui import PaymentMatchDialog
+        from payment_matching import PaymentMatcher
+        from test_payment_matching import match_factory,add_invoice,bank_row,DIGEST
+        from test_payment_suggestions import payment_doc
+        from test_database import load_headless_app
+        from i18n import _
+        with tempfile.TemporaryDirectory() as folder:
+            app=load_headless_app(Path(folder))
+            app.tk=tk;app.ttk=ttk;app.tkfont=tkfont
+            try:
+                connect=match_factory(Path(folder)/'match.sqlite');add_invoice(connect)
+                source=Path(folder)/'Transaktioner_test.pdf'
+                with payment_doc(reference='6585') as doc:doc.save(source)
+                window=self.track(tk.Toplevel(self.root))
+                dialog=PaymentMatchDialog(window,PaymentMatcher(connect),bank_row(),DIGEST,source,'Example',_,
+                    table_features=Mock(),open_path=Mock(),source_unchanged=lambda:True)
+                window._preview_preferred_width=1280
+                owner=SimpleNamespace(_set_window_icon=Mock(),_finalize_window_actions=Mock())
+                owner._finalize_toplevel=lambda w,_from_idle=False:app.ReminderApp._finalize_toplevel(owner,w,_from_idle=_from_idle)
+                for area in ((0,0,1100,800),(0,0,940,650)):
+                    with patch.object(app,'monitor_work_area',return_value=area),patch.object(app,'fit_window_to_screen') as generic:
+                        app.ReminderApp._prepare_modal_toplevel(owner,window);window.update()
+                        self.assertEqual(window.winfo_height(),area[3]-48)
+                        self.assertGreater(dialog.region_picker.canvas.winfo_height(),window.winfo_height()*.7)
+                        owner._finalize_toplevel(window,_from_idle=True);window.update()
+                        self.assertEqual(window.winfo_height(),area[3]-48)
+                        self.assertTrue(dialog.confirm_button.winfo_ismapped())
+                        generic.assert_not_called()
+                window.destroy()
+            finally:
+                for log in (app.logger,app.activity_logger):
+                    for handler in log.handlers[:]:log.removeHandler(handler);handler.close()
 
     def test_payment_preview_left_actions_right_stay_accessible_at_small_sizes(self):
         import tempfile
