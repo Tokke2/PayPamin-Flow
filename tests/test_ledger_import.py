@@ -462,7 +462,25 @@ class LedgerUiTests(unittest.TestCase):
             self.assertEqual(self.app.setting("ledger_last_friday_prompt"), "2026-11-06")
             self.app.ReminderApp._maybe_show_ledger_reminder(fake)
             self.assertEqual(question.call_count, 1)
+            self.assertIn('reskontra',question.call_args.args[1])
+            self.assertIn('PDF-kopior',question.call_args.args[1])
         self.assertEqual(scheduled, [(self.app.LEDGER_REMINDER_INTERVAL_MS, "next-ledger-reminder")])
+
+    def test_each_new_friday_requests_both_documents_once_even_after_decline(self):
+        class Clock:
+            value=real_date(2026,11,6)
+            @classmethod
+            def today(cls):return cls.value
+        owner=SimpleNamespace(_quitting=False,winfo_viewable=lambda:True,import_ledger_list=Mock())
+        with patch.object(self.app,'date',Clock),patch.object(self.app.messagebox,'askyesno',create=True,return_value=False) as question:
+            self.assertTrue(self.app.ReminderApp._maybe_show_ledger_reminder(owner))
+            self.assertFalse(self.app.ReminderApp._maybe_show_ledger_reminder(owner))
+            Clock.value=real_date(2026,11,13)
+            self.assertTrue(self.app.ReminderApp._maybe_show_ledger_reminder(owner))
+            self.assertEqual(question.call_count,2)
+            for call in question.call_args_list:
+                self.assertIn('reskontra',call.args[1]);self.assertIn('PDF-kopior',call.args[1])
+        owner.import_ledger_list.assert_not_called()
 
     def test_hidden_window_does_not_consume_friday_reminder(self):
         class Friday:

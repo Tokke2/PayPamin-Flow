@@ -319,7 +319,7 @@ class SettingsDialogTests(unittest.TestCase):
             "Starta PayPamin Flow automatiskt när jag loggar in",
             "Sök efter och installera uppdateringar automatiskt kl. 00:00 varje dag",
             "Bevaka importmappen och importera nya PDF:er automatiskt",
-            "Påminn om att importera kundreskontralista varje fredag",
+            "Påminn om reskontra och fakturakopior varje fredag",
             "Rensa appcache automatiskt en gång per dygn samt vid avslut",
             "Lär sig av sparade fakturor och leverantörsval (endast lokalt)",
         ):

@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Importen efterfrågar både aktuell reskontra och fakturakopior. Efter reskontran visar kvittot saknade original-PDF:er och låter dig välja flera kopior, eller komplettera senare via Arkiv. Kopiorna granskas och kopplas till befintliga fakturor utan att skriva över belopp, betalstatus eller påminnelsehistorik.
+Kopplingsdialogen behåller skärmens tillgängliga höjd. Vänsterklick zoomar in, högerklick ut och Ctrl+mushjul zoomar; vanligt mushjul är avstängt över PDF:en. Vänsterdrag markerar läsrader. Fredagsfrågan ber om både reskontra och fakturakopior. Kopplingsfrågan visar bankunderlag och betalningsdatum, även för redan betalda fakturor; belopp dubbelbokas inte och filminnet sparas i företagets JSON-register.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.

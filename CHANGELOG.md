@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.53
+
+- Kopplingsdialogen behåller skärmens tillgängliga höjd även efter modal fönsteranpassning. Den allmänna innehållsanpassningen får inte längre krympa PDF-dialogen till ett litet fönster.
+- Vänsterklick zoomar in, högerklick zoomar ut och Ctrl+mushjul zoomar direkt över PDF:en. Vanligt mushjul rullar inte PDF:en eller sidopanelen när pekaren är över PDF:en. Vänsterdrag markerar fortfarande läsrader; rullister och fokuserade piltangenter finns kvar.
+- Fredagsfrågan och inställningen namnger både reskontra och fakturakopior. Matchningsfrågan visar bankfil, sida och referens; redan betalda fakturor får uttrycklig bekräftelse med betalningsdatum och belopp, utan dubbelbokning.
+- Regressionstester bevakar skärmhöjd, muskontroller samt att redan-betald-kopplingens datum finns i JSON och att samma färdighanterade fil inte läses igen.
+
 ## 0.7.52
 
 - Appen efterfrågar båda underlagen: aktuell komplett kundreskontra först och PDF-kopior av fakturorna därefter. Företagsguiden och fredagspåminnelsen förklarar båda stegen.

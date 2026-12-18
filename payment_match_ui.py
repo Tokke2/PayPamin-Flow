@@ -200,9 +200,9 @@ class PaymentMatchDialog:
             self.details.set(self._('Välj rätt faktura och fyll i giltigt inbetalt belopp och betalningsdatum från bankunderlaget.'))
             return
         after=max(0,balance-payment['amount'])
-        reason=self._('Fakturanumret stämmer med bankunderlaget.') if str(invoice['invoice_no']).strip()==self.bank_reference else self._('Vald faktura har ett annat nummer än bankunderlaget – kontroll krävs.')
+        reason=self._('Samma fakturanummer finns i reskontran. Vill du koppla betalningen till fakturan? Kontrollera datum och belopp, välj sedan Koppla.') if str(invoice['invoice_no']).strip()==self.bank_reference else self._('Vald faktura har ett annat nummer än bankunderlaget – kontroll krävs.')
         if reference_kind(self.bank_reference)=='review':reason=self._('Referensen är oklar – du väljer vilken faktura betalningen gäller.')
-        if balance==0:reason=self._('Redan betald – kopplingen sparas utan att öka betalt belopp.')
+        if balance==0:reason=self._('Fakturan är redan betald. Vill du koppla underlaget och spara betalningsdatum? Bekräfta med Koppla underlag – redan betald. Betalt belopp ändras inte.')
         self.details.set(reason+'\n'+self._('Vald faktura: {invoice} · {customer}\nKvar före betalning: {before} {currency} · Kvar efter: {after} {currency}\nFull täckning avslutar fakturan som betald. Delbetalning lämnar återstående saldo öppet. Överbetalning eller annan valuta blockeras.',invoice=invoice['invoice_no'],customer=invoice['customer'],before=f'{balance/100:.2f}',after=f'{after/100:.2f}',currency=invoice['currency']))
 
     def open_document(self,path):
@@ -228,7 +228,8 @@ class PaymentMatchDialog:
         mismatch=reference_kind(self.bank_reference)=='fortnox' and str(self.expected['invoice_no']).strip()!=self.bank_reference
         text=self._('Registrera {amount} {currency} den {date} på faktura {invoice} för {customer}? Detta ändrar fakturans betalda belopp.',amount=f"{self.payment['amount']/100:.2f}",currency=self.payment['currency'],date=self.payment['date'],invoice=self.expected['invoice_no'],customer=self.expected['customer'])
         already_paid=cents(self.expected['amount'])==cents(self.expected['paid']) and cents(self.expected['paid'])>0
-        if already_paid:text=self._('Koppla underlaget till redan betald faktura {invoice}? Betalt belopp ändras inte.',invoice=self.expected['invoice_no'])
+        if already_paid:text=self._('Koppla underlaget till redan betald faktura {invoice} för {customer}?\nBetalningsdatum {date} och inbetalt belopp {amount} {currency} sparas i kopplingen. Betalt belopp ändras inte.',invoice=self.expected['invoice_no'],customer=self.expected['customer'],date=self.payment['date'],amount=f"{self.payment['amount']/100:.2f}",currency=self.payment['currency'])
+        text=self._('Bankunderlag: {file} · sida {page}\nAvläst referens: {reference}\n\n',file=self.source.name,page=self.row['page']+1,reference=self.bank_reference or '—')+text
         if mismatch:text+='\n\n'+self._('VARNING: Avläst fakturanummer avviker från vald faktura. Bekräfta bara om du har kontrollerat båda underlagen.')
         if not self.messagebox.askyesno(self._('Koppla och registrera betalning'),text,parent=self.window):return
         try:

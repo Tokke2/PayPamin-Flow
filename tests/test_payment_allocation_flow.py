@@ -108,6 +108,12 @@ class PaymentAllocationFlowTests(unittest.TestCase):
         self.read.reset_mock();self.scan()
         self.read.assert_not_called();self.assertEqual(self.dialog.call_count,1)
         self.assertEqual(self.paid(),1250)
+        import json
+        saved=json.loads((Path(self.app.DB_PATH).parent/'payment-register.json').read_text(encoding='utf-8'))
+        self.assertEqual(len(saved['links']),1)
+        self.assertEqual(saved['links'][0]['payment_date'],'2026-11-25')
+        self.assertEqual(saved['links'][0]['previous_paid'],saved['links'][0]['new_paid'])
+        self.assertEqual(len(saved['documents']),1)
 
     def test_confirmed_skip_persists_and_never_allocates(self):
         def skip(owner,matcher,path,row,digest):

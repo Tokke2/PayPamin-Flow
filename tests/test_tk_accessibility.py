@@ -676,11 +676,19 @@ class RealTkAccessibilityTests(unittest.TestCase):
                 window.title(title);return window
             owner=SimpleNamespace(winfo_children=lambda:[],_new_toplevel=new_window,_px=lambda n:n,
                                   _prepare_modal_toplevel=Mock(),_single_instance=None,state=lambda:'normal',refresh=Mock())
+            owner._set_window_icon=Mock();owner._finalize_window_actions=Mock()
+            owner._finalize_toplevel=lambda w,_from_idle=False:app.ReminderApp._finalize_toplevel(owner,w,_from_idle=_from_idle)
+            owner._prepare_modal_toplevel=lambda w:app.ReminderApp._prepare_modal_toplevel(owner,w)
             owner.payment_templates=Mock(side_effect=AssertionError('Normal intake must not open the zone editor'))
             def confirm(window):
                 self.assertTrue(owner._payment_import_running)
                 self.assertTrue(app.ReminderApp._company_switch_blocked(owner))
+                window.update()
+                self.assertEqual(window.winfo_height(),752)
+                owner._finalize_toplevel(window,_from_idle=True);window.update()
+                self.assertEqual(window.winfo_height(),752)
                 dialog=window._payment_match_dialog
+                self.assertGreater(dialog.region_picker.canvas.winfo_height(),600)
                 self.assertEqual(dialog.day.get(),'2026-11-25')
                 self.assertIsNotNone(dialog.expected)
                 dialog.confirm()
@@ -973,7 +981,7 @@ class RealTkAccessibilityTests(unittest.TestCase):
             self.assertEqual(dialog.result['ignore_rule']['selections'][0]['text'],'example payment')
             with connect() as db:self.assertEqual(db.execute('SELECT count(*) FROM bank_payment_allocations').fetchone()[0],0)
 
-    def test_payment_click_zoom_and_focus_gated_wheel_and_arrow_keys(self):
+    def test_payment_left_in_right_out_ctrl_zoom_and_plain_wheel_blocked(self):
         import tempfile
         from pathlib import Path
         from unittest.mock import Mock
@@ -994,18 +1002,19 @@ class RealTkAccessibilityTests(unittest.TestCase):
             self.assertFalse(hasattr(picker,'mouse_zoom_button'))
             before=dialog.draft_row()['values']
             picker.set_zoom(3)
-            # Hover/wheel without PDF focus must do nothing, including Ctrl.
+            # Plain wheel never scrolls the PDF or the side form. Ctrl works on hover.
             dialog.surface.canvas.focus_set();window.update()
             view=canvas.yview()
             canvas.event_generate('<MouseWheel>',delta=-120,x=100,y=100)
+            self.assertEqual(canvas.yview(),view)
             canvas.event_generate('<Control-MouseWheel>',delta=120,x=100,y=100)
-            self.assertEqual(canvas.yview(),view);self.assertEqual(picker.zoom,3)
-            canvas.event_generate('<ButtonPress-3>',x=100,y=100);window.update()
             self.assertEqual(picker.zoom,3.25)
+            canvas.event_generate('<ButtonPress-3>',x=100,y=100);window.update()
+            self.assertEqual(picker.zoom,3)
             self.assertTrue(picker.has_focus())
             canvas.event_generate('<ButtonPress-1>',x=100,y=100)
             canvas.event_generate('<ButtonRelease-1>',x=100,y=100)
-            self.assertEqual(picker.zoom,3)
+            self.assertEqual(picker.zoom,3.25)
             canvas.xview_moveto(.2);canvas.yview_moveto(.2)
             y=canvas.yview()[0]
             canvas.event_generate('<Down>')
@@ -1015,10 +1024,10 @@ class RealTkAccessibilityTests(unittest.TestCase):
             self.assertGreater(canvas.xview()[0],x)
             y=canvas.yview()[0]
             canvas.event_generate('<MouseWheel>',delta=-120,x=100,y=100)
-            self.assertGreater(canvas.yview()[0],y)
-            self.assertEqual(picker.zoom,3)
-            canvas.event_generate('<Control-MouseWheel>',delta=120,x=100,y=100)
+            self.assertEqual(canvas.yview()[0],y)
             self.assertEqual(picker.zoom,3.25)
+            canvas.event_generate('<Control-MouseWheel>',delta=120,x=100,y=100)
+            self.assertEqual(picker.zoom,3.5)
             self.assertEqual(picker.zones,[])
             self.assertEqual(dialog.draft_row()['values'],before)
             canvas.event_generate('<ButtonPress-1>',x=100,y=100)
@@ -1165,6 +1174,9 @@ class RealTkAccessibilityTests(unittest.TestCase):
             with patch.object(dialog.messagebox,'askyesno',return_value=True) as question:
                 dialog.confirm()
             self.assertIn('Betalt belopp ändras inte',question.call_args.args[1])
+            self.assertIn('2026-11-25',question.call_args.args[1])
+            self.assertIn(source.name,question.call_args.args[1])
+            self.assertIn('6585',question.call_args.args[1])
             self.assertTrue(dialog.result['already_paid'])
             with connect() as db:self.assertEqual(db.execute('SELECT * FROM invoices').fetchone(),before)
 

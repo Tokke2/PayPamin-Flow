@@ -43,7 +43,7 @@ class PaymentRegionPicker:
         ttk.Button(host,text=translate('Rensa denna betalnings rutor'),command=self.clear_regions).pack(fill='x',pady=3)
         self.ignore_similar=tk.BooleanVar(master=parent,value=False)
         ttk.Checkbutton(host,text=translate('Ignorera även filer med markerad text'),variable=self.ignore_similar).pack(anchor='w',pady=3)
-        self.status=tk.StringVar(master=parent,value=translate('Högerklick zoomar in. Vänsterklick zoomar ut; vänsterdrag markerar. Klicka i PDF:en för mushjul och piltangenter. Ctrl+mushjul zoomar.'))
+        self.status=tk.StringVar(master=parent,value=translate('Vänsterklick zoomar in, högerklick zoomar ut. Ctrl+mushjul zoomar. Vänsterdrag markerar läsrader. Vanligt mushjul är avstängt i PDF:en; använd rullister eller piltangenter.'))
         status=ttk.Label(host,textvariable=self.status,wraplength=360,justify='left')
         status.pack(fill='x',pady=4)
         status.bind('<Configure>',lambda e:status.configure(wraplength=max(100,e.width)))
@@ -145,9 +145,8 @@ class PaymentRegionPicker:
         self.changed_zones(removed['field'])
 
     def scroll(self,event):
-        if not self.has_focus():return 'break'
-        direction=self.wheel_direction(event)
-        if direction:self.canvas.yview_scroll(-direction*3,'units')
+        # Never leak plain wheel events into the surrounding form, regardless
+        # of focus. Only Ctrl+wheel is a zoom gesture in this PDF viewport.
         return 'break'
 
     def set_zoom(self,value):
@@ -191,11 +190,13 @@ class PaymentRegionPicker:
     def right_click(self,event):
         self.canvas.focus_set()
         self.cancel_draw()
-        return self.zoom_at(event,.25)
+        return self.zoom_at(event,-.25)
 
     def wheel(self,event):
-        if not self.has_focus():return 'break'
         direction=self.wheel_direction(event)
+        if direction:
+            self.canvas.focus_set()
+            self.cancel_draw()
         return self.zoom_at(event,direction*.25) if direction else 'break'
 
     def render(self):
@@ -243,9 +244,9 @@ class PaymentRegionPicker:
         end=(self.canvas.canvasx(event.x),self.canvas.canvasy(event.y))
         x0,x1=sorted((self.start[0],end[0]));y0,y1=sorted((self.start[1],end[1]));self.start=None
         if self.draft is not None:self.canvas.delete(self.draft);self.draft=None
-        # A click zooms out; a deliberate drag selects. Ignore one-pixel hand
+        # A click zooms in; a deliberate drag selects. Ignore one-pixel hand
         # jitter so focusing the preview cannot create an accidental rule.
-        if max(x1-x0,y1-y0)<4:return self.zoom_at(event,-.25)
+        if max(x1-x0,y1-y0)<4:return self.zoom_at(event,.25)
         width,height=page.rect.width*self.scale,page.rect.height*self.scale
         # Canvas rounds event coordinates to screen pixels. Expand outward by
         # one pixel so fit-page selections do not truncate a glyph's bounds.

@@ -720,6 +720,23 @@ class AccessibilityAppIntegrationTests(unittest.TestCase):
         self.assertEqual(sf.canvas.scrollregion_calls, sr_before)
         self.assertEqual(sf.canvas.itemconfigure_calls, ic_before)
 
+    def test_payment_preview_keeps_screen_height_in_modal_and_idle_finalization(self):
+        for area in ((0,0,1366,728),(-1920,40,1920,1040),(300,200,800,560)):
+            window=SimpleNamespace(_preview_preferred_width=1280,geometry=Mock(),minsize=Mock(),
+                                   grab_set=Mock(),_accessibility_scrollable_form=Mock())
+            owner=SimpleNamespace(_set_window_icon=Mock(),_finalize_window_actions=Mock())
+            owner._finalize_toplevel=lambda w,_from_idle=False:self.app.ReminderApp._finalize_toplevel(owner,w,_from_idle=_from_idle)
+            with patch.object(self.app,'monitor_work_area',return_value=area),patch.object(self.app,'fit_window_to_screen') as generic:
+                self.app.ReminderApp._prepare_modal_toplevel(owner,window)
+                x,y,width,height=accessibility.preview_dialog_bounds(area,1280,margin=24)
+                window.geometry.assert_called_once_with(f'{width}x{height}{x:+d}{y:+d}')
+                self.assertEqual(height,area[3]-48)
+                self.app.ReminderApp._finalize_toplevel(owner,window,_from_idle=True)
+                window.geometry.assert_called_once()
+                window.grab_set.assert_called_once()
+                window._accessibility_scrollable_form.fit_to_content.assert_not_called()
+                generic.assert_not_called()
+
     def test_modal_dialog_finalizes_before_grab_and_skips_duplicate_idle_finalize(self):
         events = []
         window = SimpleNamespace(

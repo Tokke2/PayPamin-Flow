@@ -3549,6 +3549,7 @@ class ReminderApp(tk.Tk):
             window.destroy()
             raise
         window._payment_match_dialog=dialog
+        window._preview_preferred_width=self._px(1280)
         x,y,width,height=preview_dialog_bounds(monitor_work_area(self),self._px(1280))
         window.geometry(f'{width}x{height}{x:+d}{y:+d}')
         self._prepare_modal_toplevel(window)
@@ -4318,6 +4319,15 @@ class ReminderApp(tk.Tk):
         # generic pythonw.exe icon in the taskbar or window switcher.
         self._set_window_icon(window)
         self._finalize_window_actions(window)
+        preferred_preview_width=getattr(window,'__dict__',{}).get('_preview_preferred_width')
+        if preferred_preview_width is not None:
+            # Generic content fitting uses winfo_reqheight(), which can shrink
+            # a two-pane PDF dialog to the small side form's requested height.
+            x,y,width,height=preview_dialog_bounds(monitor_work_area(window),preferred_preview_width,margin=24)
+            window.minsize(min(650,width),min(400,height))
+            window.geometry(f'{width}x{height}{x:+d}{y:+d}')
+            window._toplevel_finalized=True
+            return
         scrollable=getattr(window,'__dict__',{}).get('_accessibility_scrollable_form')
         if scrollable is not None and callable(getattr(scrollable,'fit_to_content',None)):
             try:
@@ -7480,7 +7490,7 @@ class ReminderApp(tk.Tk):
             if not visible:return False
             set_setting('ledger_last_friday_prompt',today.isoformat())
             if messagebox.askyesno(
-                _('Veckans reskontralista'),
+                _('Fredag: reskontra och fakturakopior'),
                 _('Det är fredag. Hämta en komplett aktuell kundreskontra från Fortnox och PDF-kopior av nya fakturor. Importera först reskontran; appen ber sedan om de fakturakopior som saknas.\n\nVill du välja reskontran nu?'),
                 parent=self,
             ):self.import_ledger_list()
@@ -9117,7 +9127,7 @@ class ReminderApp(tk.Tk):
         automatic_import_var=tk.BooleanVar(value=setting('auto_import')=='1')
         check('Bevaka importmappen och importera nya PDF:er automatiskt',automatic_import_var)
         ledger_reminder_var=tk.BooleanVar(value=setting('ledger_friday_reminder')=='1')
-        check('Påminn om att importera kundreskontralista varje fredag',ledger_reminder_var)
+        check('Påminn om reskontra och fakturakopior varje fredag',ledger_reminder_var)
         automatic_cache_var=tk.BooleanVar(value=setting('cache_auto')=='1')
         check('Rensa appcache automatiskt en gång per dygn samt vid avslut',automatic_cache_var)
         hint('Under dagen endast cache äldre än 24 timmar; vid avslut all identifierad appcache.\nFakturor och importmappen rörs inte.')
