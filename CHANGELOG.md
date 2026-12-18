@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.54
+
+- Originalfakturaimporten, även via reskontrans fakturakopior, kan nu granska och markera bilagesidor. Appen skapar en fakturakopia utan valda sidor i aktivt företags `import/originalkopior/`; källfilen ändras aldrig. Avläsning och koppling använder den rensade kopian.
+- Valfri företagsspecifik inlärning känner igen identiskt text- och bildinnehåll på en sida, inte ett sidnummer eller ett allmänt ord. Förslagen måste bekräftas vid varje import. Avmarkera ett förslag och välj Kom ihåg för att glömma det.
+- Minst en sida måste behållas. Avbruten import tar bort den oanvända kopian och lär inte in något. Inlärning sker först när fakturan har sparats; belopp, betalningar och påminnelsehistorik skyddas av originalimportens befintliga kontroller.
+
 ## 0.7.53
 
 - Kopplingsdialogen behåller skärmens tillgängliga höjd även efter modal fönsteranpassning. Den allmänna innehållsanpassningen får inte längre krympa PDF-dialogen till ett litet fönster.

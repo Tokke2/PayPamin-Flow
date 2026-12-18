@@ -22,6 +22,7 @@ TRANSLATED_MODULES = [
     ROOT / "company_profiles.py",
     ROOT / "autostart.py",
     ROOT / "invoice_parser.py",
+    ROOT / "invoice_attachments.py",
     ROOT / "ledger_export.py",
     ROOT / "ledger_import.py",
     ROOT / "reminder_journal.py",

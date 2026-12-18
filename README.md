@@ -3,6 +3,8 @@
 Lokal faktura- och påminnelseapp för Windows, macOS och Linux.
 Granska PDF-underlag och mejlutkast innan du skickar något.
 
+**Bilagesidor i originalfakturor:** Vid **Importera originalfaktura till vald** eller komplettering av reskontrans fakturakopior kan du ta bort bilagesidor ur den importerade kopian. Källfilen lämnas orörd; kopian sparas i företagets `import/originalkopior/`. **Kom ihåg bilagesidorna** ger förslag på identiskt sidinnehåll nästa gång. Bekräftelse krävs alltid och inlärning sker först när fakturan sparas.
+
 ## Start och uppdatering
 
 Installera Python-beroenden med `pip install -r requirements.txt`.

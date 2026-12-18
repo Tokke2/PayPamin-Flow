@@ -6,7 +6,7 @@ from pathlib import PurePosixPath
 APP_NAME = "PayPamin Flow"
 APP_SLUG = "paypamin-flow"
 APP_ID = "se.paypamin.flow"
-APP_VERSION = "0.7.53"
+APP_VERSION = "0.7.54"
 APP_AUTHOR = "PayPamin Flow"
 COPYRIGHT_YEAR = "2026"
 APP_COPYRIGHT = f"Copyright © {COPYRIGHT_YEAR} {APP_AUTHOR}"
@@ -51,6 +51,7 @@ PYTHON_PACKAGE_REQUIRED_FILES = (
     "import_watcher.py",
     "invoice_export.py",
     "invoice_parser.py",
+    "invoice_attachments.py",
     "invoice_trash.py",
     "learning.py",
     "ledger_export.py",

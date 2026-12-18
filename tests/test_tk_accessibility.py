@@ -98,6 +98,45 @@ class RealTkAccessibilityTests(unittest.TestCase):
         self._dialogs.append(dialog)
         return dialog
 
+    def test_original_attachment_pages_can_be_previewed_selected_kept_and_cancelled(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import Mock,patch
+        import fitz
+        from invoice_attachments import AttachmentDialog
+        from i18n import set_language
+        set_language('sv')
+        with tempfile.TemporaryDirectory() as folder:
+            source=Path(folder)/'original.pdf'
+            with fitz.open() as doc:
+                doc.new_page().insert_text((60,80),'Invoice 1001')
+                doc.new_page().insert_text((60,80),'Attachment terms')
+                doc.save(source)
+            with fitz.open(source) as doc:
+                window=self.track(tk.Toplevel(self.root));window.geometry('1000x700')
+                dialog=AttachmentDialog(window,doc,{1},table_features=Mock())
+                window.update();dialog.render()
+                self.assertIsNotNone(dialog.photo)
+                self.assertEqual(dialog.excluded,{1})
+                self.assertFalse(dialog.remember.get())
+                dialog.change_page(1);window.update()
+                self.assertTrue(dialog.selected.get())
+                dialog.attachment_button.invoke();window.update()
+                self.assertEqual(dialog.excluded,set())
+                dialog.attachment_button.invoke();window.update()
+                dialog.remember.set(True)
+                dialog.confirm()
+                self.assertEqual(dialog.result,({1},True))
+                self.assertIsNone(dialog.job);self.assertIsNone(dialog.photo)
+                # All-pages removal must be rejected; cancelling must yield no plan.
+                second=self.track(tk.Toplevel(self.root));second.geometry('1000x700')
+                cancelled=AttachmentDialog(second,doc,{0,1})
+                with patch.object(cancelled.messagebox,'showwarning') as warning:
+                    cancelled.confirm();warning.assert_called_once()
+                self.assertIsNone(cancelled.result)
+                second.destroy();self.assertIsNone(cancelled.result)
+            with fitz.open(source) as unchanged:self.assertEqual(len(unchanged),2)
+
     def test_ledger_receipt_requests_missing_invoice_copies_and_can_defer(self):
         import tempfile
         from pathlib import Path

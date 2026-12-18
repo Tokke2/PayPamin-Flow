@@ -21,6 +21,10 @@ class OriginalInvoiceEnrichmentTests(unittest.TestCase):
         self.app = load_headless_app(self.workspace)
         self.app.DB_PATH = self.workspace / "original-enrichment.sqlite3"
         self.app.init_db()
+        from invoice_attachments import AttachmentImport
+        self.attachment_review=patch.object(self.app,'review_original_attachments',side_effect=lambda owner,path,*args,**kwargs:AttachmentImport(Path(path),Path(path),''))
+        self.attachment_review_mock=self.attachment_review.start()
+        self.addCleanup(self.attachment_review.stop)
         self.original = self.workspace / "original.pdf"
         self.original.write_bytes(b"original invoice PDF")
 
@@ -191,6 +195,65 @@ class OriginalInvoiceEnrichmentTests(unittest.TestCase):
         pick.assert_not_called()
         self.assertEqual(result['remaining'],0)
         self.assertEqual(len(self.app.ledger_invoice_copies_needed()),1)
+
+    def attachment_pdf(self):
+        import fitz
+        self.original.unlink()
+        with fitz.open() as pdf:
+            pdf.new_page().insert_text((60,80),'Fakturanummer 1001\nKund: Example Customer AB\nFakturadatum 2026-10-01\nForfallodatum 2026-10-31\nAtt betala 2000,00 SEK')
+            pdf.new_page().insert_text((60,80),'Attachment terms\nInvoice 9999\nAmount due 99999 SEK')
+            pdf.save(self.original)
+
+    def test_cleaned_original_is_linked_only_after_review_and_financial_history_is_unchanged(self):
+        import fitz
+        from invoice_attachments import AttachmentStore,file_digest,page_signature,prepare_copy
+        row=self.save_ledger_invoice();before=self.history(row)
+        self.attachment_pdf();original_bytes=self.original.read_bytes()
+        store=AttachmentStore(self.app.connect)
+        with fitz.open(self.original) as doc:signatures=tuple(page_signature(p) for p in doc)
+        def select_pages(owner,path,*args,**kwargs):
+            return prepare_copy(path,self.workspace/'copies',signatures,{1},file_digest(path),store=store,remember=True)
+        self.attachment_review_mock.side_effect=select_pages
+        def save_reviewed(title,**kwargs):
+            source=Path(kwargs['source'])
+            self.assertNotEqual(source,self.original)
+            with fitz.open(source) as doc:
+                self.assertEqual(len(doc),1);self.assertNotIn('9999',doc[0].get_text())
+            self.assertEqual(store.suggestions(signatures),set())
+            merged=self.app.merge_original_invoice_values(kwargs['row'],kwargs['guess'])
+            merged.update(source=str(source),source_hash=kwargs['source_hash'],reviewed=1)
+            self.assertIsNone(self.app.save_invoice_record(merged,row['id']))
+            return True
+        owner=self.owner(row,Mock(side_effect=save_reviewed))
+        with patch.object(self.app.messagebox,'showinfo',create=True):
+            result=self.app.ReminderApp.import_original_invoice(owner,row=row,path=str(self.original))
+        self.assertIsNotNone(result)
+        self.assertEqual(self.history(result),before)
+        self.assertEqual(self.original.read_bytes(),original_bytes)
+        self.assertTrue(Path(result['source']).is_file())
+        self.assertEqual(store.suggestions(signatures),{1})
+
+    def test_cancel_final_invoice_save_discards_copy_and_does_not_learn(self):
+        import fitz
+        from invoice_attachments import AttachmentStore,file_digest,page_signature,prepare_copy
+        row=self.save_ledger_invoice();self.attachment_pdf()
+        store=AttachmentStore(self.app.connect)
+        with fitz.open(self.original) as doc:signatures=tuple(page_signature(p) for p in doc)
+        self.attachment_review_mock.side_effect=lambda owner,path,*args,**kwargs:prepare_copy(path,self.workspace/'copies',signatures,{1},file_digest(path),store=store,remember=True)
+        owner=self.owner(row,Mock(return_value=False))
+        result=self.app.ReminderApp.import_original_invoice(owner,row=row,path=str(self.original))
+        self.assertIsNone(result)
+        self.assertEqual(list((self.workspace/'copies').glob('*.pdf')),[])
+        self.assertEqual(store.suggestions(signatures),set())
+        self.assertTrue(self.original.is_file())
+
+    def test_cancel_attachment_review_never_reads_or_links_an_original(self):
+        row=self.save_ledger_invoice()
+        self.attachment_review_mock.return_value=None;self.attachment_review_mock.side_effect=None
+        owner=self.owner(row,Mock())
+        with patch.object(self.app,'read_invoice_candidates') as read:
+            self.assertIsNone(self.app.ReminderApp.import_original_invoice(owner,row=row,path=str(self.original)))
+        read.assert_not_called();owner.invoice_dialog.assert_not_called()
 
     def test_known_different_invoice_number_is_blocked_before_preview(self):
         row = self.save_ledger_invoice()

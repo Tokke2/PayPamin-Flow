@@ -77,6 +77,7 @@ from i18n import (
 import appearance
 import invoice_export
 import invoice_trash
+from invoice_attachments import review_original_attachments
 from invoice_parser import (
     clean_customer_zone_text, clean_invoice_note, clean_payment_terms_zone,
     clean_reminder_subject, extract_reminder_subject,
@@ -7631,7 +7632,13 @@ class ReminderApp(tk.Tk):
         if row is None:return None
         if path is None:path=filedialog.askopenfilename(title=_('Välj originalfaktura-PDF'),initialdir=str(IMPORT_DIR),filetypes=[('PDF','*.pdf')])
         if not path:return None
+        prepared=None
         try:
+            prepared=review_original_attachments(self,path,connect,IMPORT_DIR/'originalkopior',table_features=enable_treeview_features)
+            if prepared is None:return None
+            if prepared.created:
+                path=str(prepared.path)
+                candidates=None  # Re-read only retained pages; attachments cannot supply field values.
             if candidates is None:candidates=read_invoice_candidates(path)
             candidate=find_invoice_pdf_candidate(row,candidates)
             if candidate is None and len(candidates)==1 and not str((candidates[0][1] or {}).get('invoice_no') or '').strip():
@@ -7666,15 +7673,25 @@ class ReminderApp(tk.Tk):
             if not saved:
                 logger.info('Original invoice enrichment cancelled: invoice=%s file=%s',row['id'],path)
                 return None
+            try:prepared.accept()
+            except Exception as exc:
+                logger.exception('Original saved, but attachment-page learning failed')
+                messagebox.showwarning(_('Bilagesidor'),_('Fakturakopian är sparad, men bilagesidorna kunde inte läras in: {error}',error=exc),parent=self)
             with connect() as db:updated=db.execute('SELECT * FROM invoices WHERE id=?',(row['id'],)).fetchone()
             logger.info('Original invoice linked and ledger row enriched: invoice=%s invoice_no=%s file=%s pages=%s',row['id'],row['invoice_no'],path,section.page_indexes)
-            log_activity('invoice','original_invoice_imported','completed',invoice_id=row['id'],invoice_no=row['invoice_no'],source=Path(path).name,pages=list(section.page_indexes))
+            log_activity('invoice','original_invoice_imported','completed',invoice_id=row['id'],invoice_no=row['invoice_no'],source=Path(path).name,pages=list(section.page_indexes),original_source=prepared.original.name,original_digest=prepared.original_digest,removed_attachment_pages=[index+1 for index in prepared.excluded])
             messagebox.showinfo(_('Originalfaktura importerad'),_('Faktura {invoice_no} har kompletterats med originalfakturans uppgifter. Reskontrans belopp, valuta och betalda belopp samt P1/P2-historik har inte ändrats.',invoice_no=row['invoice_no']),parent=self)
             return updated
         except Exception as exc:
             logger.exception('Original invoice enrichment failed: invoice=%s file=%s',row['id'],path)
             messagebox.showerror(_('Originalfakturan kunde inte importeras'),str(exc),parent=self)
             return None
+        finally:
+            if prepared is not None:
+                try:prepared.discard()
+                except OSError as exc:
+                    logger.exception('Could not remove unused imported invoice copy')
+                    messagebox.showwarning(_('Bilagesidor'),_('Den oanvända fakturakopian kunde inte tas bort: {error}',error=exc),parent=self)
 
     def add_invoice(self,source='',guess=None,source_hash=''):
         self.invoice_dialog('Lägg till faktura',source=source,guess=guess,source_hash=source_hash)

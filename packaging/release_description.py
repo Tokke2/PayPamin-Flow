@@ -54,7 +54,7 @@ def replace_block(body: str, block: str) -> str:
 
 DEFAULT_NOTES = """## PayPamin Flow {version}
 
-Kopplingsdialogen behåller skärmens tillgängliga höjd. Vänsterklick zoomar in, högerklick ut och Ctrl+mushjul zoomar; vanligt mushjul är avstängt över PDF:en. Vänsterdrag markerar läsrader. Fredagsfrågan ber om både reskontra och fakturakopior. Kopplingsfrågan visar bankunderlag och betalningsdatum, även för redan betalda fakturor; belopp dubbelbokas inte och filminnet sparas i företagets JSON-register.
+Markera bilagesidor vid originalfakturaimport. Appen skapar en importerad fakturakopia utan dem och lämnar källfilen orörd. Välj Kom ihåg bilagesidorna för företagsspecifika förslag på identiskt sidinnehåll; bekräftelse krävs varje gång. Avbryt lär inte in något och tar bort den oanvända kopian. Reskontrans belopp, betalningar och historik skyddas.
 Donationsmenyn finns kvar.
 
 Uppdatera i appen eller hämta ZIP nedan. SHA-256 och manifest medföljer.
